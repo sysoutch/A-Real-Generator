@@ -6,10 +6,14 @@ x and y are the middle of the close-up and size its width, all as shares of the 
 longest side, measured from the model's middle. Writes <prefix>_<n>_texture.png and <prefix>_<n>_shape.png.
 """
 import math
+import os
 import sys
 
 import bpy
 from mathutils import Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lighting
 
 ELEVATION = 20
 RENDER_SIZE = 600
@@ -34,12 +38,9 @@ def render(path, azimuth, x, y, size, output):
     camera.location = centre + direction * longest * 4 + rotation @ Vector((x, y, 0)) * longest
     scene.collection.objects.link(camera)
     scene.camera = camera
-    scene.render.engine = "BLENDER_WORKBENCH"
     scene.render.resolution_x = scene.render.resolution_y = RENDER_SIZE
-    scene.view_settings.view_transform = "Standard"
-    scene.display.shading.light = "STUDIO"
-    for name, color in (("texture", "TEXTURE"), ("shape", "SINGLE")):
-        scene.display.shading.color_type = color
+    for name, light in (("texture", lighting.show_true_colours), ("shape", lighting.show_shape)):
+        light(scene)
         scene.render.filepath = f"{output}_{name}.png"
         bpy.ops.render.render(write_still=True)
 

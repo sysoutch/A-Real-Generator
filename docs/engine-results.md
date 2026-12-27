@@ -80,9 +80,28 @@ flips, crosses or stretches too far. `pack.rs` then arranges them.
 - The rebuilt shell is closed. Simplifying leaves a few edges not shared by exactly two triangles
   (18 on the typewriter, 6 on the chair, 24 on the character).
 
+## Colours: the check pictures were dark, not the models
+
+Blender's solid view, which our tools used, shows a mid grey of 0.50 as 0.30. The tools now use even
+white light (`tools/lighting.py`, tested by `tools/test_lighting.py`). The textures were not changed:
+brightening them would make the models too pale in any correctly lit scene.
+
+Typical (median) brightness, seen from the picture's own angle (`tools/compare_colours.py`):
+
+| Model | Picture | Old check view | Even white light |
+|---|---|---|---|
+| Typewriter | 0.331 | 0.159 | 0.317 |
+| Chair | 0.207 | 0.154 | 0.275 |
+| Character | 0.281 | 0.208 | 0.299 |
+
+Without light, our textures and the engine's own are within 0.011 of each other.
+The chair's angle was matched only roughly, so its numbers are less exact.
+Pictures already contain the light they were taken in, so an exact match is not expected.
+
 ## Known limits
 
 - Fine openings close up (the chair's carving), and close parts can touch (typewriter keys).
-- Colours are darker than the picture, in the engine's GLB too. Cause not examined.
+- Some hues differ from the picture, in the engine's own GLB too: the character's teal coat comes out
+  navy, the chair redder, the typewriter's paper more orange, and its red ribbon is missing.
 - The chair's gems are grey and some float in the engine's own output as well.
 - Some pieces join parts a person would keep apart: the typewriter's paper shares one with the roller.

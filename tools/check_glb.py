@@ -11,6 +11,9 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lighting
+
 VIEW_AZIMUTHS = (0, 90, 180, 270)   # degrees around the up axis
 VIEW_ELEVATION = 20
 RENDER_SIZE = 640
@@ -91,11 +94,8 @@ def render_views(obj, folder):
     camera.data.ortho_scale = radius * 2.1
     scene.collection.objects.link(camera)
     scene.camera = camera
-    scene.render.engine = "BLENDER_WORKBENCH"
-    scene.display.shading.light = "STUDIO"
-    scene.display.shading.color_type = "TEXTURE"
+    lighting.show_true_colours(scene)
     scene.render.resolution_x = scene.render.resolution_y = RENDER_SIZE
-    scene.view_settings.view_transform = "Standard"
     for azimuth in VIEW_AZIMUTHS:
         a, e = math.radians(azimuth), math.radians(VIEW_ELEVATION)
         direction = Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e)))

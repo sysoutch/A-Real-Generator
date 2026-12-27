@@ -7,11 +7,15 @@ as shares of the model's longest side from its middle. Writes <prefix>_painted.p
 <prefix>_pieces.png with every piece in its own colour. Fails if paint lands anywhere else.
 """
 import math
+import os
 import sys
 
 import bpy
 import numpy as np
 from mathutils import Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lighting
 
 RENDER_SIZE = 900
 STRIPE = 24   # texels
@@ -113,10 +117,8 @@ def main():
     camera.rotation_euler, camera.location = rotation.to_euler(), eye
     scene.collection.objects.link(camera)
     scene.camera = camera
-    scene.render.engine = "BLENDER_WORKBENCH"
-    scene.display.shading.light, scene.display.shading.color_type = "STUDIO", "TEXTURE"
+    lighting.show_true_colours(scene)
     scene.render.resolution_x = scene.render.resolution_y = RENDER_SIZE
-    scene.view_settings.view_transform = "Standard"
     for node in nodes:
         node.select = False
     source.select, nodes.active = True, source
