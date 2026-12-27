@@ -31,9 +31,31 @@ about 20 s for all twelve steps. Cause not found yet.
 | Rebuilt and smoothed (Blender test) | 49,884 | 4,735 |
 
 The raw mesh has tens of thousands of edges shared by three or more triangles.
-The last two rows used a placeholder colour: carrying colours onto a rebuilt surface is not built.
+The last two rows used a placeholder colour.
 
-## Also seen
+## Rebuild step in Rust (`crates/finish`, program `mesh-finish`)
 
-Colours look darker and speckled in the Blender check compared with the picture.
-Cause not examined.
+Rebuilds the outer surface as one shell, simplifies, unwraps, and copies the colours over.
+Default settings: 50,000 triangles, 2048 texture target, grid 160. Counted in Blender 5.1.
+
+| Model | UV pieces, engine | UV pieces, rebuilt | Pieces of one triangle | Seconds |
+|---|---|---|---|---|
+| Typewriter | 100,110 | 1,663 | 331 | 8 |
+| Chair | 256,829 | 1,037 | 161 | 11 |
+| Character | 216,365 | 1,575 | 291 | 7 |
+
+Times were taken with all three running at once.
+
+- The speckle in the engine's own GLB is gone: it came with the shattered UV map.
+- A finer grid keeps more detail but costs pieces: typewriter at 256 gave 3,820, chair at 320 gave
+  2,975 (both measured before the shell was pulled back to its true size).
+- The rebuilt shell is closed. Simplifying leaves a few edges not shared by exactly two triangles
+  (29 on the typewriter, 3 on the chair).
+
+## Known limits
+
+- Fine openings close up (the chair's carving), and close parts can touch (typewriter keys).
+- The edges of the typewriter's paper come out ragged.
+- Colours are darker than the picture, in the engine's GLB too. Cause not examined.
+- The chair's gems are grey and some float in the engine's own output as well.
+- Still over 1,000 pieces per model. Repainting them by hand in Blender has not been tried.

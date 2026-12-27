@@ -1,0 +1,11 @@
+[workspace]
+members = ["crates/finish"]
+exclude = ["vendor"]
+resolver = "2"
+
+[profile.release]
+lto = true
+
+# The geometry loops are far too slow unoptimised, also under `cargo test`.
+[profile.dev]
+opt-level = 2
