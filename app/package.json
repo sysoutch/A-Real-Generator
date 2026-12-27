@@ -1,0 +1,23 @@
+{
+  "name": "a-real-3d-model-generator",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "@fontsource-variable/schibsted-grotesk": "^6.0.1",
+    "@tauri-apps/api": "^2.13.0",
+    "lucide": "^1.96.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/three": "^0.188.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

@@ -5,3 +5,7 @@
 target/
 node_modules/
 __pycache__/
+/library/
+/settings.json
+/app/dist/
+/app/src-tauri/gen/

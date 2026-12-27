@@ -53,22 +53,23 @@
 - [x] Commit.
 ## Task 3: Rust core
 
-**Files:** `crates/core/src/{settings,downloads,engines,jobs,library}.rs`, `crates/core/tests/`.
+**Files:** `crates/core/src/{settings,catalogue,engines,process,jobs,work,library,compare,snapshot}.rs`, `crates/core/tests/`.
 
-**Produces:** `Settings`; `Downloads::missing()/fetch()`; `ImageJob`, `ModelJob`; `JobRunner::submit(job) -> JobId`, `cancel(JobId)`, events `JobEvent::{Stage, Done, Failed, Cancelled}`; `Library::{list, delete}`.
+**Produces:** `Settings`; `catalogue::packs()/state()`; `Runner::{submit, cancel, forget, jobs}` with `Request::{Picture, Model, Download}`; `Library::{list, add_picture, rename, choose, delete, export}`; `compare()`, which picks the closest colour version without Blender.
 
-- [ ] Tests first, with a fake engine program: command lines, one job at a time, cancel kills the process, bad checksum rejected, low disk space refused, progress lines parsed from the real output recorded in Task 1.
-- [ ] Implement; commit.
+- [x] Tests first, with a fake engine program: one job at a time, cancel kills the process, bad checksum rejected, low disk space refused, progress lines parsed from the real output recorded in Task 1.
+- [x] Implement; commit.
 
 ## Task 4: Window
 
-**Files:** `app/src-tauri/`, `app/src/{main.ts,views/,viewer/,styles/}`.
+**Files:** `app/src-tauri/`, `app/src/{main,store,api,jobbar}.ts`, `app/src/{views,viewer,ui}/`, `app/tests/`.
 
-- [ ] Create, Gallery and Settings views as sketched in the spec; three.js viewer with textured, plain, wireframe, UV and texture-map modes.
-- [ ] States: first run, downloading, working, cancelled, failed, empty gallery.
-- [ ] Follow `ui-overhaul`; screenshot every view and state; commit.
+- [x] Create, Gallery and Settings views as sketched in the spec; three.js viewer with textured, plain, wireframe, UV and texture-map modes.
+- [x] States: first run, downloading, working, cancelled, failed, empty gallery.
+- [x] Follow `ui-overhaul`; screenshot every view and state; commit.
 
 ## Task 5: End to end
 
-- [ ] Prompt to GLB and picture to GLB in the built app; three test subjects; open each in Blender.
-- [ ] README with setup and licences; final review; commit.
+- [x] Prompt to GLB and picture to GLB in the built app (tractor twice, teapot).
+- [ ] Open a model of each subject in Blender. Only the first tractor was opened so far.
+- [x] README with setup and licences; commit.

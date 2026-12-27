@@ -164,6 +164,23 @@ Such pieces are now taken apart and joined again. `cargo run --release --example
 The character's worst single triangle is now stretched 10.9 times (before: 3.2); for 99% of its surface
 it is 1.18, as before.
 
+## The app window
+
+- Picking the closest colours moved from Blender into the app (`crates/core/src/compare.rs`), 0.2 s for four
+  versions. On the lantern, teapot, dragon and chair it keeps the same version as Blender did. The reflected
+  light has to be part of it: with plain texture colours it picked wrongly for three of the four.
+- Engines are tied to the app, so they end even when it crashes; otherwise one would go on filling the
+  graphics card.
+- Two tractors from the same sentence took 230 s and 326 s with four colour versions (other tests ran during the
+  second). The first has 50,000 triangles, 199 UV pieces and all textures in Blender.
+- A teapot from a cluttered generated picture: 149 s with two versions, 114 s with one. The version marked
+  closest had blotchy blue paint, and the other one looked cleaner, so the choice is not always the nicest.
+- The optimised build crashed the compiler at random on this computer (illegal instruction, once stuck for over
+  8 minutes). With "thin" link-time optimisation the one build tried so far went through. The cause is not
+  proven. The processor is an i9-13900KF, a series with known stability faults; the BIOS already has Intel's
+  fix (microcode 0x12F), but that does not repair a chip that was damaged before it.
+- Not tried in the window: Fine quality, a real photo, dropping a file with the mouse.
+
 ## Known limits
 
 - Glass does not become see-through: the lantern's green glass has whitish patches.

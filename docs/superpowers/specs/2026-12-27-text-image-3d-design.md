@@ -1,6 +1,6 @@
 # A Real 3D Model Generator: design
 
-Date: 2026-12-27. Status: draft, waiting for approval. The name is the folder name and can change.
+Date: 2026-12-27. Status: approved and built. The name is the folder name and can change.
 
 ## Intent
 

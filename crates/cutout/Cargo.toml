@@ -4,7 +4,17 @@ description = "Cuts the object out of any picture, ready for the 3D engine"
 version = "0.1.0"
 edition = "2021"
 
+[features]
+default = ["model"]
+# Without it, only reading and preparing pictures is built, not the network that finds the object.
+model = ["dep:ort"]
+
+[[bin]]
+name = "cutout"
+path = "src/main.rs"
+required-features = ["model"]
+
 [dependencies]
 anyhow = "1"
 image = { version = "0.25", default-features = false, features = ["bmp", "jpeg", "png", "webp"] }
-ort = "=2.0.0-rc.15"
+ort = { version = "=2.0.0-rc.15", optional = true }

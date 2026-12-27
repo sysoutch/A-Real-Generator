@@ -1,11 +1,17 @@
 [workspace]
-members = ["crates/cutout", "crates/finish"]
+members = ["app/src-tauri", "crates/core", "crates/cutout", "crates/finish"]
 exclude = ["vendor"]
 resolver = "2"
 
 [profile.release]
-lto = true
+lto = "thin"
 
 # The geometry loops are far too slow unoptimised, also under `cargo test`.
 [profile.dev]
 opt-level = 2
+
+# For trying out the window: seconds instead of minutes to rebuild, nearly as fast to use.
+[profile.quick]
+inherits = "release"
+lto = false
+incremental = true

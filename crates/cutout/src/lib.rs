@@ -3,8 +3,9 @@
 //! The engine trusts transparency, so the result is a transparent picture. Placing it on
 //! black instead would swallow the edges of dark objects.
 
+#[cfg(feature = "model")]
 mod model;
-
+#[cfg(feature = "model")]
 pub use model::Cutter;
 
 use anyhow::{ensure, Context, Result};

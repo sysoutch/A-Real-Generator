@@ -1,0 +1,25 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "A Real 3D Model Generator",
+  "version": "0.1.0",
+  "identifier": "local.a-real-3d-model-generator",
+  "build": { "beforeBuildCommand": "npm run build", "frontendDist": "../dist" },
+  "app": {
+    "windows": [
+      {
+        "title": "A Real 3D Model Generator",
+        "width": 1360,
+        "height": 860,
+        "minWidth": 420,
+        "minHeight": 600,
+        "theme": "Dark",
+        "backgroundColor": "#303234"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' blob: data: http://asset.localhost; connect-src 'self' ipc: http://ipc.localhost http://asset.localhost blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:",
+      "assetProtocol": { "enable": true, "scope": [] }
+    }
+  },
+  "bundle": { "active": false, "icon": ["icons/icon.ico", "icons/icon.png"] }
+}
