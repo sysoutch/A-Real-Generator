@@ -1,0 +1,87 @@
+use cutout::{apply_mask, fit, is_cut_out, open, LONGEST_SIDE};
+use image::{DynamicImage, GrayImage, Luma, Rgba, RgbaImage};
+use std::path::PathBuf;
+
+const RED: Rgba<u8> = Rgba([200, 30, 20, 255]);
+const BLUE: Rgba<u8> = Rgba([20, 40, 200, 255]);
+
+fn scratch(name: &str) -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("cutout-tests-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    folder.join(name)
+}
+
+/// Red on the left, blue on the right.
+fn two_halves(width: u32, height: u32) -> RgbaImage {
+    RgbaImage::from_fn(width, height, |x, _| if x < width / 2 { RED } else { BLUE })
+}
+
+#[test]
+fn big_pictures_shrink_and_small_ones_stay() {
+    let big = fit(&DynamicImage::ImageRgba8(two_halves(3000, 1500)));
+    assert_eq!(big.dimensions(), (LONGEST_SIDE, LONGEST_SIDE / 2));
+    let small = fit(&DynamicImage::ImageRgba8(two_halves(300, 200)));
+    assert_eq!(small.dimensions(), (300, 200));
+}
+
+#[test]
+fn only_real_transparency_counts_as_cut_out() {
+    let mut picture = two_halves(100, 100);
+    assert!(!is_cut_out(&picture));
+    picture.put_pixel(0, 0, Rgba([0, 0, 0, 0])); // one stray pixel is not a cutout
+    assert!(!is_cut_out(&picture));
+    for y in 0..100 {
+        (0..20).for_each(|x| picture.put_pixel(x, y, Rgba([0, 0, 0, 0])));
+    }
+    assert!(is_cut_out(&picture));
+}
+
+#[test]
+fn the_mask_becomes_transparency() {
+    let mask = GrayImage::from_fn(50, 50, |x, _| Luma([if x < 25 { 255 } else { 0 }]));
+    let cut = apply_mask(&two_halves(100, 60), &mask).unwrap();
+    assert_eq!(cut.dimensions(), (100, 60));
+    assert_eq!(*cut.get_pixel(10, 30), RED);
+    assert_eq!(cut.get_pixel(90, 30)[3], 0);
+}
+
+#[test]
+fn soft_edges_take_the_objects_colour_not_the_backgrounds() {
+    // A half transparent pixel of blue background next to a solid red object.
+    let mask = GrayImage::from_fn(100, 100, |x, _| Luma([match x { 0..=49 => 255, 50..=51 => 128, _ => 0 }]));
+    let cut = apply_mask(&two_halves(100, 100), &mask).unwrap();
+    let edge = cut.get_pixel(50, 50);
+    assert!(edge[3] > 0 && edge[0] > 150 && edge[2] < 60, "edge is {edge:?}");
+}
+
+#[test]
+fn an_empty_mask_is_an_error() {
+    let error = apply_mask(&two_halves(100, 100), &GrayImage::new(50, 50)).unwrap_err();
+    assert!(error.to_string().contains("no object"), "{error}");
+}
+
+#[test]
+fn sideways_phone_photos_are_turned_upright() {
+    let mut jpeg = Vec::new();
+    DynamicImage::ImageRgba8(two_halves(64, 32)).to_rgb8()
+        .write_to(&mut std::io::Cursor::new(&mut jpeg), image::ImageFormat::Jpeg).unwrap();
+    // EXIF orientation 6: turn clockwise to view.
+    let exif = b"Exif\0\0MM\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
+    let mut segment = vec![0xff, 0xe1];
+    segment.extend((exif.len() as u16 + 2).to_be_bytes());
+    segment.extend(exif);
+    jpeg.splice(2..2, segment);
+    let path = scratch("sideways.jpg");
+    std::fs::write(&path, jpeg).unwrap();
+    let upright = open(&path).unwrap().to_rgba8();
+    assert_eq!(upright.dimensions(), (32, 64));
+    assert!(upright.get_pixel(16, 5)[0] > 150, "red belongs on top");
+}
+
+#[test]
+fn opens_a_wrongly_named_file_and_paths_with_spaces_and_umlauts() {
+    let path = scratch("schöner Stuhl.jpg"); // really a PNG
+    two_halves(20, 10).save_with_format(&path, image::ImageFormat::Png).unwrap();
+    assert_eq!(open(&path).unwrap().to_rgba8().dimensions(), (20, 10));
+    assert!(open(&scratch("missing.png")).unwrap_err().to_string().contains("missing.png"));
+}

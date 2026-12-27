@@ -43,15 +43,14 @@
 
 ## Task 2: Image engine and cutout
 
-**Files:** `scripts/setup-image-engine.ps1`, `crates/core/src/cutout.rs`.
+**Files:** `scripts/setup-image-engine.ps1`, `scripts/make-picture.ps1`, `crates/cutout`, `tools/test_cutout.py`.
 
-**Produces:** `pub fn cutout(model: &Path, input: &RgbaImage) -> Result<RgbaImage>`; `pub fn prepare_for_3d(input: &RgbaImage) -> RgbImage` (longest side 1024, black background).
+**Produces:** program `cutout MODEL.onnx IN OUT.png`; in the library `open`, `fit` (longest side 1024), `is_cut_out`, `apply_mask` and `Cutter`. The result is a transparent picture.
 
-- [ ] Fetch the pinned CUDA release and checksum it; fetch Z-Image-Turbo GGUF, Qwen3 GGUF, VAE and BiRefNet ONNX.
-- [ ] Generate one picture with `sd-cli`; feed it through cutout and Task 1.
-- [ ] Tests: `prepare_for_3d` puts transparent pixels on black; an already transparent input skips the model.
-- [ ] Commit.
-
+- [x] Fetch the pinned CUDA release and checksum it; fetch Z-Image-Turbo GGUF, Qwen3 GGUF, VAE and BiRefNet ONNX.
+- [x] Generate one picture with `sd-cli`; feed it through cutout and Task 1.
+- [x] Tests: the mask becomes transparency; an already transparent input skips the model.
+- [x] Commit.
 ## Task 3: Rust core
 
 **Files:** `crates/core/src/{settings,downloads,engines,jobs,library}.rs`, `crates/core/tests/`.

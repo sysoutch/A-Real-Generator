@@ -72,7 +72,7 @@ The official prebuilt Windows CUDA build of [stable-diffusion.cpp](https://githu
 
 ### Cutout
 
-The 3D model needs the object without its background. **BiRefNet** (MIT, `onnx-community/BiRefNet-ONNX`, fp16, 490 MB). The result is placed on a plain background before it goes to the 3D engine, which detects plain black or white backgrounds. Pictures that already have transparency skip the cutout.
+The 3D model needs the object without its background. **BiRefNet** (MIT, `onnx-community/BiRefNet-ONNX`, fp16, 490 MB). The result goes to the 3D engine as a transparent picture, which the engine trusts. (First planned on plain black, but the engine removes that by colour and could eat into dark objects.) Pictures that already have transparency skip the cutout.
 
 RMBG-2.0, which the 3D engine can use, is **not** used: it is non-commercial.
 

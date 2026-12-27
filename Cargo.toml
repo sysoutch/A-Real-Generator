@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/finish"]
+members = ["crates/cutout", "crates/finish"]
 exclude = ["vendor"]
 resolver = "2"
 

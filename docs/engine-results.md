@@ -118,7 +118,56 @@ light, the picture's own angle.
   the character's scores lie close together, so look at `out/N_versions.png` too.
 - Three pictures only; four versions were chosen after seeing their results.
 
+## From a sentence or any picture
+
+`make-model.ps1 -Prompt "an old brass lantern" -Name lantern` or `-Picture any.jpg -Name lantern`.
+Set up once with `setup-image-engine.ps1` and `download-models.ps1` (about 12 GB; fixed versions, checked by SHA-256).
+
+| Step | Made with | Licence | Time |
+|---|---|---|---|
+| Sentence to picture | stable-diffusion.cpp, Z-Image-Turbo, Qwen3-4B | MIT, Apache-2.0, Apache-2.0 | 9 to 11 s |
+| Background removal (`crates/cutout`) | BiRefNet, ONNX Runtime | MIT, MIT | 12 to 19 s, on the processor |
+
+| Full run | Total | Peak graphics memory |
+|---|---|---|
+| Lantern, from a sentence | 180 s | 11.7 GB |
+| Dragon, from a sentence | 164 s | 11.8 GB |
+| Teapot, from a cluttered kitchen picture | 217 s | 12.6 GB |
+
+- `tools/test_cutout.py` puts the three sample objects on a cluttered background and on one close to
+  their own colour. The outline found matches the true one by 97.5 to 99.8% (shared over joint area).
+- Words are added to the prompt so that the object is whole, alone and on a plain background;
+  `make-picture.ps1 -ExactPrompt` leaves them out.
+- The kitchen picture was itself generated. No real photo has been tried yet.
+- The cut-out picture goes to the 3D engine with transparency, not on black as first planned: the engine
+  removes black backgrounds by colour, which could eat into dark objects.
+
+## Torn holes and inside-out UV pieces
+
+The engine tore holes up to about 7 grid cells wide into the teapot's thin wall, which showed as black
+spots. `rooms.rs` now closes a hollow when its gaps are at most 1.5% of its walls. Measured: tears 0.7%
+or less, real openings 2.9% or more (vents, gaps between keys). Set from six models, so other shapes may
+fall on the wrong side.
+
+xatlas sometimes hands over a piece with a small hole turned inside out, which then covers itself.
+Such pieces are now taken apart and joined again. `cargo run --release --example check_uv -- a.t2mesh`:
+
+| Model | Pieces before | Now | Overlap before | Now |
+|---|---|---|---|---|
+| Typewriter | 350 | 345 | 0.0005% | 0.0002% |
+| Chair | 218 | 198 | 0.0022% | 0.0012% |
+| Character | 367 | 345 | 0.0015% | 0.0001% |
+| Lantern | 137 | 119 | 0.0001% | 0.0000% |
+| Teapot | 67 | 54 | 0.0004% | 0.0000% |
+| Dragon | 90 | 90 | 0.0003% | 0.0000% |
+
+The character's worst single triangle is now stretched 10.9 times (before: 3.2); for 99% of its surface
+it is 1.18, as before.
+
 ## Known limits
+
+- Glass does not become see-through: the lantern's green glass has whitish patches.
+- The side the picture does not show is made up: the teapot has brownish smudges on its back.
 
 - Fine openings close up (the chair's carving), and close parts can touch (typewriter keys).
 - Some tones still differ in the versions kept: the character's trousers lose red and the gloves turn grey,
