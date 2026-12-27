@@ -29,7 +29,7 @@ Two changes:
 Tried and left off: `TRELLIS2_SDPA_FLASH=1` saved about 15 s on the chair before the fix but changes
 the shape; `NVIDIA_TF32_OVERRIDE=1` made no difference to speed or output.
 
-The default ("auto") setting was stopped unfinished after 17 minutes and has not been retried since.
+The engine's default ("auto") is 1024. Stopped after 17 minutes before the speed fix; see the tones section for times now.
 
 ## UV map: fails as shipped
 
@@ -98,10 +98,30 @@ Without light, our textures and the engine's own are within 0.011 of each other.
 The chair's angle was matched only roughly, so its numbers are less exact.
 Pictures already contain the light they were taken in, so an exact match is not expected.
 
+## Colour tones: paint several versions, keep the closest
+
+The engine's colours change a lot with the random seed, on the same shape. Score: how far the tones are
+from the picture, ignoring brightness (`tools/tones.py`; teal against navy is about 22). Even white
+light, the picture's own angle.
+
+| Model | Seed 0 (before) | 512, range of seeds 0 to 6 | 1024, range of seeds 0 to 4 | Kept from seeds 0 to 3 |
+|---|---|---|---|---|
+| Character | 6.27 | 6.01 to 7.26 | 6.25 to 6.77 | 6.01 (seed 1) |
+| Chair | 7.24 | 4.46 to 7.24 | 4.04 to 6.05 | 4.55 (seed 3) |
+| Typewriter | 4.91 | 4.21 to 7.73 | 5.36 to 6.99 | 4.21 (seed 3) |
+
+- `scripts/make-model.ps1 -Picture P -Name N` makes the shape once, paints four versions and keeps the
+  closest. Chair: 183 s in all. Each extra version takes 21 to 33 s (chair, character), about 60 s (typewriter).
+- 1024 ("auto") gives finer shapes: separate typewriter keys, more holes in the chair's carving. Its colours
+  are not better overall. Full runs: 218 s (character), 192 s (chair), 833 s (typewriter, 23.8 of 24 GB used).
+- The score is one number for the whole model. A small part can still be wrong in the version kept, and
+  the character's scores lie close together, so look at `out/N_versions.png` too.
+- Three pictures only; four versions were chosen after seeing their results.
+
 ## Known limits
 
 - Fine openings close up (the chair's carving), and close parts can touch (typewriter keys).
-- Some hues differ from the picture, in the engine's own GLB too: the character's teal coat comes out
-  navy, the chair redder, the typewriter's paper more orange, and its red ribbon is missing.
-- The chair's gems are grey and some float in the engine's own output as well.
+- Some tones still differ in the versions kept: the character's trousers lose red and the gloves turn grey,
+  the typewriter's paper is darker, the chair's legs are pinker than brass.
+- The chair's gems do not match the picture's colours, and some float, in the engine's own output as well.
 - Some pieces join parts a person would keep apart: the typewriter's paper shares one with the roller.

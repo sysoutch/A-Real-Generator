@@ -1,4 +1,4 @@
-# Builds the 3D engine's command-line tool with MSVC and CUDA.
+# Builds the 3D engine's command-line tools with MSVC and CUDA.
 $ErrorActionPreference = 'Stop'
 
 $Root = Split-Path $PSScriptRoot -Parent
@@ -16,5 +16,5 @@ cmake -S $Source -B $Build -G Ninja `
     -DTRELLIS2_CGAL=OFF -DTRELLIS2_RMBG=OFF -DTRELLIS2_CUMESH=OFF
 if ($LASTEXITCODE -ne 0) { throw 'configure failed' }
 
-cmake --build $Build --target t2_generate
+cmake --build $Build --target t2_generate t2_texture
 if ($LASTEXITCODE -ne 0) { throw 'build failed' }

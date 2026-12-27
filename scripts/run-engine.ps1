@@ -5,7 +5,9 @@ param(
     [string]$Quality = 'auto',
     [int]$Seed = 0,
     # The engine's own GLB takes about 30 s and has a shattered UV map; mesh-finish makes ours.
-    [switch]$EngineGlb
+    [switch]$EngineGlb,
+    # Also keeps the shape's grid, so run-texture.ps1 can paint the same shape again.
+    [switch]$SaveGrid
 )
 $ErrorActionPreference = 'Stop'
 
@@ -20,6 +22,7 @@ $log = Join-Path $Out "$OutName.log"
 Set-Content $log "picture=$Picture quality=$Quality seed=$Seed"
 
 $glb = if ($EngineGlb) { '--out-glb', "$Out\$OutName.glb" } else { @() }
+$grid = if ($SaveGrid) { '--save-grid', "$Out\$OutName.t2grid" } else { @() }
 
 $before = [int](nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits)
 $sampler = Start-Job {
@@ -28,7 +31,7 @@ $sampler = Start-Job {
 $watch = [Diagnostics.Stopwatch]::StartNew()
 try {
     & "$Build\examples\t2_generate.exe" --models-dir (Join-Path $Root 'models\trellis') `
-        --input $Picture --out-mesh "$Out\$OutName.t2mesh" @glb `
+        --input $Picture --out-mesh "$Out\$OutName.t2mesh" @glb @grid `
         --quality $Quality --seed $Seed 2>&1 |
         ForEach-Object {
             # Appended line by line so the log can be followed while the engine works.

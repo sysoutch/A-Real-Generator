@@ -4,7 +4,8 @@ blender -b --factory-startup -P tools/compare_colours.py -- <picture.png> <out p
 
 Finds the angle whose outline fits the picture best, then renders each model there two ways:
 "unlit" (the plain texture) and "lit" (full materials in even white light).
-Prints brightness over the pixels that picture and model share, and writes
+Prints brightness, and how far the colour tones are off (0 is equal, about 5 is easy to see),
+over the pixels that picture and model share. Writes
 <prefix>_picture.png and <prefix>_<n>_<way>.png, all framed alike.
 """
 import json
@@ -18,6 +19,7 @@ from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lighting
+import tones
 
 SIZE = 512
 SEARCH_SIZE = 128
@@ -132,7 +134,8 @@ def main():
             both = (seen[..., 3] > SOLID) & (framed_picture[..., 3] > SOLID)
             if way == "unlit":
                 print("COLOUR", n, "picture", json.dumps(describe(framed_picture[both][:, :3])))
-            print("COLOUR", n, way, json.dumps(describe(seen[both][:, :3])))
+            tone = tones.tone_distance(seen, framed_picture, both)[0]
+            print("COLOUR", n, way, "tone off by", round(tone, 2), json.dumps(describe(seen[both][:, :3])))
 
 
 main()
