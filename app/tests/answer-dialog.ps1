@@ -1,6 +1,6 @@
-# Fills in the app's "Save as" dialog with window messages, so it needs neither the mouse nor the
+# Fills in the app's Windows dialogs with window messages, so it needs neither the mouse nor the
 # keyboard of whoever is using the computer.
-param([Parameter(Mandatory)][int]$ProcessId, [Parameter(Mandatory)][string]$File)
+param([Parameter(Mandatory)][int]$ProcessId, [Parameter(Mandatory)][string]$File, [ValidateSet('save', 'open', 'folder')][string]$Kind = 'save')
 $ErrorActionPreference = 'Stop'
 Add-Type @"
 using System;
@@ -37,16 +37,16 @@ public static class Dialog {
     public static void Click(IntPtr button) { PostMessage(button, 0xF5, IntPtr.Zero, IntPtr.Zero); }
 }
 "@
-$NameField = 1001
-$SaveButton = 1
+$NameField = @{ save = 1001; open = 1148; folder = 1152 }[$Kind]
+$OkButton = 1
 
 $deadline = (Get-Date).AddSeconds(15)
 do {
     Start-Sleep -Milliseconds 300
-    if ((Get-Date) -gt $deadline) { throw 'the save dialog did not open' }
+    if ((Get-Date) -gt $deadline) { throw "the $Kind dialog did not open" }
     $dialog = [Dialog]::Find($ProcessId)
     $field = [Dialog]::Control($dialog, 'Edit', $NameField)
-} until ($field -ne [IntPtr]::Zero -and [Dialog]::Read($field))
+} until ($field -ne [IntPtr]::Zero -and ($Kind -ne 'save' -or [Dialog]::Read($field)))
 "suggested name: $([Dialog]::Read($field)); belongs to the window: $([Dialog]::HasOwner($dialog))"
 [Dialog]::Write($field, $File)
-[Dialog]::Click([Dialog]::Control($dialog, 'Button', $SaveButton))
+[Dialog]::Click([Dialog]::Control($dialog, 'Button', $OkButton))

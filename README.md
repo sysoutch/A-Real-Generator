@@ -3,7 +3,7 @@
 A Windows app that turns a sentence or a picture into a 3D model with a UV map and textures (GLB).
 Everything runs on your own computer. No ComfyUI, no Python, no account.
 
-- Describe something and get a picture, or bring your own (choose, drop or paste it).
+- Describe something and get a picture, or bring your own (choose, drop or paste it), also HEIC photos from iPhones.
 - Turn the picture into a model. The app paints it several times and keeps the version closest to the
   picture; you can pick another.
 - Look at it from all sides, with and without colours, as a wireframe, or at its UV map and textures.
@@ -65,7 +65,8 @@ cargo test
 `cargo build --profile quick -p a-real-3d-model-generator --features custom-protocol`, copy `cutout.exe`,
 `mesh-finish.exe` and the DLLs beside them from `target\release` to `target\quick`, then run
 `node app\tests\clicks.mjs <empty folder>` (uses it like a person), `tour.mjs` (screenshots of every page)
-`stop.mjs` (stopping the real engines), `download.mjs` (0.5 GB) or `full.mjs` (the real engines, about 8 minutes).
+`pictures.mjs` (every way to add a picture), `stop.mjs` (stopping the real engines), `download.mjs` (0.5 GB),
+`full.mjs` (the real engines, about 8 minutes) or `models.mjs` (a model from each picture you name).
 Most of them need sample models in `out\`, which are not part of the repository.
 
 ## Known limits

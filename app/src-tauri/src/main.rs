@@ -2,7 +2,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use anyhow::{ensure, Context, Result};
+use anyhow::{bail, ensure, Context, Result};
 use core3d::catalogue::PackState;
 use core3d::engines::Tools;
 use core3d::jobs::{Job, Request, Runner, Setup, State as JobState};
@@ -11,6 +11,7 @@ use core3d::settings::Settings;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+use tauri::ipc::InvokeBody;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WindowEvent, Wry};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
 use tauri_plugin_opener::OpenerExt;
@@ -21,7 +22,9 @@ const HOME_VARIABLE: &str = "MODEL_GENERATOR_HOME";
 const PROJECT_MARK: &str = "scripts/setup-engine.ps1";
 /// How long closing waits for an engine to stop.
 const STOP_TIME: Duration = Duration::from_secs(5);
-const PICTURE_ENDINGS: &[&str] = &["png", "jpg", "jpeg", "webp", "bmp"];
+const PICTURE_ENDINGS: &[&str] = &["png", "jpg", "jpeg", "webp", "bmp", "heic", "heif", "avif", "tif", "tiff", "gif"];
+/// Carries the name of a pasted picture, percent-encoded because headers are plain ASCII.
+const NAME_HEADER: &str = "picture-name";
 
 /// Errors reach the window as one readable sentence.
 type Answer<T> = std::result::Result<T, String>;
@@ -75,14 +78,16 @@ fn add_picture(runner: State<Runner>, path: PathBuf) -> Answer<Item> {
     answer(runner.library().add_picture(&path))
 }
 
-/// A picture pasted from the clipboard.
+/// A picture pasted from the clipboard. Its bytes come as they are: as a list of numbers, a big photo takes seconds.
 #[tauri::command(async)]
-fn paste_picture(runner: State<Runner>, bytes: Vec<u8>) -> Answer<Item> {
+fn paste_picture(runner: State<Runner>, request: tauri::ipc::Request) -> Answer<Item> {
     let save = || {
-        let file = std::env::temp_dir().join(format!("pasted-{}", std::process::id())).join("Pasted picture.png");
-        std::fs::create_dir_all(file.parent().context("no folder")?)?;
+        let InvokeBody::Raw(bytes) = request.body() else { bail!("The clipboard holds no picture") };
+        let name = request.headers().get(NAME_HEADER).context("the picture has no name")?.to_str()?;
+        let name = percent_encoding::percent_decode_str(name).decode_utf8()?;
+        let file = std::env::temp_dir().join(format!("pasted-{}", std::process::id()));
         std::fs::write(&file, bytes)?;
-        let item = runner.library().add_picture(&file);
+        let item = runner.library().add_picture(&file).and_then(|item| runner.library().rename(&item.id, &name));
         std::fs::remove_file(&file)?;
         item
     };

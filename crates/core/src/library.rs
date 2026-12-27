@@ -90,9 +90,9 @@ impl Library {
         Ok(Item { id, name: short_name(name), created, prompt: prompt.map(str::to_string), exact, seed, model: None })
     }
 
-    /// Adds a picture the user brought: any common format, turned upright, at most 1024 wide.
+    /// Adds a picture the user brought: any common format, turned upright, not larger than needed.
     pub fn add_picture(&self, picture: &Path) -> Result<Item> {
-        let pixels = cutout::fit(&cutout::open(picture)?);
+        let pixels = cutout::keep(&cutout::open(picture)?);
         let name = picture.file_stem().map_or("Picture".into(), |s| s.to_string_lossy().into_owned());
         let item = self.create(&name, None, false, 0)?;
         pixels.save(self.path(&item.id)?.join("picture.png")).context("cannot save the picture")?;

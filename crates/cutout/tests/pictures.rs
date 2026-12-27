@@ -1,4 +1,4 @@
-use cutout::{apply_mask, fit, is_cut_out, open, LONGEST_SIDE};
+use cutout::{apply_mask, crop_to_object, fit, is_cut_out, keep, open, KEPT_SIDE, LONGEST_SIDE};
 use image::{DynamicImage, GrayImage, Luma, Rgba, RgbaImage};
 use std::path::PathBuf;
 
@@ -22,6 +22,20 @@ fn big_pictures_shrink_and_small_ones_stay() {
     assert_eq!(big.dimensions(), (LONGEST_SIDE, LONGEST_SIDE / 2));
     let small = fit(&DynamicImage::ImageRgba8(two_halves(300, 200)));
     assert_eq!(small.dimensions(), (300, 200));
+}
+
+/// Photos often show the object small. It must reach the 3D engine with all the detail there is.
+#[test]
+fn a_small_object_in_a_big_photo_keeps_its_detail() {
+    let photo = keep(&DynamicImage::ImageRgba8(two_halves(4000, 3000)));
+    assert_eq!(photo.dimensions(), (KEPT_SIDE, KEPT_SIDE * 3 / 4));
+    let mask = GrayImage::from_fn(1024, 768, |x, y| Luma([if (400..656).contains(&x) && (300..428).contains(&y) { 255 } else { 0 }]));
+    let object = crop_to_object(&apply_mask(&photo, &mask).unwrap());
+    let solid = object.pixels().filter(|p| p[3] > 250).count();
+    let wanted = 512 * 256; // a quarter of the photo's width, at twice the mask's detail
+    assert!((solid as f64 / wanted as f64 - 1.0).abs() < 0.05, "{solid} pixels of {wanted}");
+    assert!(object.width() < 700 && object.height() < 450, "{:?}", object.dimensions());
+    assert_eq!(object.get_pixel(0, 0)[3], 0, "some clear space stays around it");
 }
 
 #[test]
@@ -84,4 +98,38 @@ fn opens_a_wrongly_named_file_and_paths_with_spaces_and_umlauts() {
     two_halves(20, 10).save_with_format(&path, image::ImageFormat::Png).unwrap();
     assert_eq!(open(&path).unwrap().to_rgba8().dimensions(), (20, 10));
     assert!(open(&scratch("missing.png")).unwrap_err().to_string().contains("missing.png"));
+}
+
+fn sample(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/pictures").join(name)
+}
+
+/// Windows reads these: HEIC is what iPhones save, AVIF is common on websites.
+#[test]
+fn opens_phone_and_web_formats() {
+    for name in ["halves.heic", "halves.avif", "halves.gif"] {
+        let picture = open(&sample(name)).unwrap_or_else(|e| panic!("{name}: {e:#}")).to_rgba8();
+        assert_eq!(picture.dimensions(), (96, 64), "{name}");
+        let (left, right) = (picture.get_pixel(10, 32), picture.get_pixel(86, 32));
+        assert!(left[0] > 150 && left[2] < 90 && right[2] > 150 && right[0] < 90, "{name}: {left:?} {right:?}");
+    }
+}
+
+#[test]
+fn sideways_pictures_windows_reads_are_turned_upright_once() {
+    for name in ["sideways.heic", "iphone.heic", "sideways.tif"] {
+        let picture = open(&sample(name)).unwrap_or_else(|e| panic!("{name}: {e:#}")).to_rgba8();
+        assert_eq!(picture.dimensions(), (64, 96), "{name}");
+        assert!(picture.get_pixel(32, 10)[0] > 150, "{name}: red belongs on top");
+    }
+}
+
+#[test]
+fn a_file_that_is_no_picture_gets_a_plain_answer() {
+    let path = scratch("notes.heic");
+    std::fs::write(&path, "hello").unwrap();
+    let error = format!("{:#}", open(&path).unwrap_err());
+    assert_eq!(error, "Can't open \"notes.heic\": this is not a picture, or its format is unknown");
+    let folder = path.parent().unwrap();
+    assert!(open(folder).unwrap_err().to_string().ends_with("is a folder, not a picture"));
 }

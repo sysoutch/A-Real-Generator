@@ -11,6 +11,7 @@ tauri-build = "2.8"
 anyhow = "1"
 core3d = { path = "../../crates/core" }
 serde = { version = "1", features = ["derive"] }
+percent-encoding = "2.3"
 tauri = { version = "2.13", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2.9"
 tauri-plugin-opener = "2.7"

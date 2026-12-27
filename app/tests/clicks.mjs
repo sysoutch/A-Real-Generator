@@ -94,7 +94,7 @@ try {
 
   const target = join(out, 'saved ü.glb');
   await page.locator('button', { hasText: 'Save model' }).click();
-  const answer = join(project, 'app/tests/answer-save-dialog.ps1');
+  const answer = join(project, 'app/tests/answer-dialog.ps1');
   const told = execFileSync('pwsh', ['-NoProfile', '-File', answer, '-ProcessId', String(app.pid), '-File', target], { encoding: 'utf8' });
   check('the save dialog suggests the name', told.includes('Neue Lampe'), told);
   check('the save dialog stays in front of the window', told.includes('window: True'), told);

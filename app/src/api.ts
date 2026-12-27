@@ -36,7 +36,8 @@ export const api = {
   forget: (id: number) => invoke<void>('forget', { id }),
   saveSettings: (settings: Settings) => invoke<void>('save_settings', { settings }),
   addPicture: (path: string) => invoke<Item>('add_picture', { path }),
-  pastePicture: (bytes: number[]) => invoke<Item>('paste_picture', { bytes }),
+  pastePicture: (name: string, bytes: ArrayBuffer) =>
+    invoke<Item>('paste_picture', bytes, { headers: { 'picture-name': encodeURIComponent(name) } }),
   choosePicture: () => invoke<Item | null>('choose_picture'),
   chooseFolder: (start: string) => invoke<string | null>('choose_folder', { start }),
   rename: (id: string, name: string) => invoke<Item>('rename_item', { id, name }),

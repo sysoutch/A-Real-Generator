@@ -8,6 +8,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "core3d",
+ "percent-encoding",
  "serde",
  "tauri",
  "tauri-build",
@@ -683,6 +684,7 @@ dependencies = [
  "anyhow",
  "image",
  "ort",
+ "windows",
 ]
 
 [[package]]

@@ -7,7 +7,7 @@ import { jobBar } from './jobbar';
 import * as store from './store';
 import { h, icon, type IconName } from './ui/dom';
 import { confirm } from './ui/dialog';
-import { toastRegion } from './ui/toast';
+import { toast, toastRegion } from './ui/toast';
 import { createView } from './views/create';
 import { galleryView } from './views/gallery';
 import { settingsView } from './views/settings';
@@ -35,14 +35,20 @@ async function main(): Promise<void> {
   update();
 
   await getCurrentWebview().onDragDropEvent(({ payload }) => {
-    drop.hidden = !(payload.type === 'enter' || payload.type === 'over');
-    if (payload.type === 'drop' && payload.paths[0]) void store.useNewPicture(() => api.addPicture(payload.paths[0]));
+    // Pictures dragged out of a web page bring no file, so the app can't take them.
+    if (payload.type === 'enter') drop.hidden = payload.paths.length === 0;
+    if (payload.type === 'leave' || payload.type === 'drop') drop.hidden = true;
+    if (payload.type !== 'drop') return;
+    if (payload.paths.length > 0) void addAll(payload.paths);
+    else toast('Only picture files can be dropped. Copy the picture and paste it here instead.', undefined, 'problem');
   });
   document.addEventListener('paste', (event) => {
-    const file = [...(event.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
+    const file = event.clipboardData?.files[0];
     if (!file) return;
     event.preventDefault();
-    void store.useNewPicture(async () => api.pastePicture([...new Uint8Array(await file.arrayBuffer())]));
+    // Copied files keep their name. Copied pixels are always called this.
+    const name = file.name === 'image.png' ? 'Pasted picture' : file.name.replace(/\.[^.]+$/, '');
+    void store.useNewPicture(async () => api.pastePicture(name, await file.arrayBuffer()));
   });
   let asking = false;
   await listen('closing', async () => {
@@ -51,6 +57,11 @@ async function main(): Promise<void> {
     if (await confirm('Stop and close?', 'The work under way will be lost. Downloads continue next time.', 'Stop and close')) await api.quit();
     asking = false;
   });
+}
+
+/** Several dropped pictures all go to the gallery; the last one stays on screen. */
+async function addAll(paths: string[]): Promise<void> {
+  for (const path of paths) await store.useNewPicture(() => api.addPicture(path));
 }
 
 void main();

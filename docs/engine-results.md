@@ -179,7 +179,20 @@ it is 1.18, as before.
   8 minutes). With "thin" link-time optimisation the one build tried so far went through. The cause is not
   proven. The processor is an i9-13900KF, a series with known stability faults; the BIOS already has Intel's
   fix (microcode 0x12F), but that does not repair a chip that was damaged before it.
-- Not tried in the window: Fine quality, a real photo, dropping a file with the mouse.
+- Not tried in the window yet: a finished model at Fine quality, a model from a real photo, a real mouse drag.
+
+## Real photos
+
+Six photos from Wikimedia Commons (CC0 or public domain): backpack, chair, drill in pieces, mug, soft toy behind
+a chair, dark watering can. Only reading them and removing the background is tested; no models were made yet.
+
+- The background removal kept each whole object, also the chair's openings and thin straps. Two things that
+  overlap stay together: the toy with its chair, the watering can with a flower pot.
+- Photos used to shrink to 1024 before the object was cut out. Now 2048 is kept and the object is cropped before
+  it shrinks. The object's longer side went from 317 to 638 pixels (watering can), 564 to 924 (mug), 585 to 922
+  (toy), 753 to 926 (chair). The outlines stay 98 to 99.8% the same.
+- HEIC, AVIF, TIFF and GIF are read by Windows. The HEIC samples were written by Windows itself, with the
+  rotation an iPhone stores added by hand; no file straight from an iPhone was tried.
 
 ## Known limits
 
