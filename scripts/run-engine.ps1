@@ -3,7 +3,9 @@ param(
     [Parameter(Mandatory)][string]$Picture,
     [Parameter(Mandatory)][string]$OutName,
     [string]$Quality = 'auto',
-    [int]$Seed = 0
+    [int]$Seed = 0,
+    # The engine's own GLB takes about 30 s and has a shattered UV map; mesh-finish makes ours.
+    [switch]$EngineGlb
 )
 $ErrorActionPreference = 'Stop'
 
@@ -17,6 +19,8 @@ $env:T2GLB_VERBOSE = '1'   # also report the UV unwrap and texture bake steps
 $log = Join-Path $Out "$OutName.log"
 Set-Content $log "picture=$Picture quality=$Quality seed=$Seed"
 
+$glb = if ($EngineGlb) { '--out-glb', "$Out\$OutName.glb" } else { @() }
+
 $before = [int](nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits)
 $sampler = Start-Job {
     while ($true) { nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits; Start-Sleep -Milliseconds 500 }
@@ -24,7 +28,7 @@ $sampler = Start-Job {
 $watch = [Diagnostics.Stopwatch]::StartNew()
 try {
     & "$Build\examples\t2_generate.exe" --models-dir (Join-Path $Root 'models\trellis') `
-        --input $Picture --out-mesh "$Out\$OutName.t2mesh" --out-glb "$Out\$OutName.glb" `
+        --input $Picture --out-mesh "$Out\$OutName.t2mesh" @glb `
         --quality $Quality --seed $Seed 2>&1 |
         ForEach-Object {
             # Appended line by line so the log can be followed while the engine works.

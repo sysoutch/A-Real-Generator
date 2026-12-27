@@ -7,20 +7,29 @@ RTX 3090, CUDA 12.6, MSVC 14.44. Test picture: the engine's sample typewriter.
 - Builds with one small patch (`engines/patches/0001-windows-msvc.patch`).
 - Picture to GLB with base colour and metallic/roughness textures. Shape is very good.
 
-## Speed (512 setting): 234 s in total, 13.3 GB peak graphics memory
+## Speed (512 setting)
 
-| Step | Seconds |
-|---|---|
-| Loading | 6 |
-| Rough shape | 50 |
-| Detailed shape | 67 |
-| Colours and materials | 60 |
-| UV map and textures | 21 |
+| Model | Before | Now |
+|---|---|---|
+| Typewriter | 234 s | 122 s |
+| Chair | 136 s | 59 s |
+| Character | 140 s | 59 s |
 
-The default ("auto") setting was stopped unfinished after 17 minutes.
-The rough-shape step runs at about 4.5 s per step; the engine's published figure on an RTX 3060 is
-about 20 s for all twelve steps. Cause not found yet.
+Picture to raw mesh, one run each, loading included. The rebuild step adds 7 to 11 s.
+The typewriter's 122 s includes 19 s before the first stage; other runs needed 6 to 10 s.
+Peak graphics memory 11.8 to 14.1 GB.
 
+Two changes:
+
+- `engines/patches/0002-fast-rope-concat.patch`. Timing each operation showed 1.35 s of every 2.1 s
+  pass going into CONCAT: ggml-cuda started one kernel per token, about 245,000 per pass. The same
+  numbers are now joined in one go. The meshes of all three models are byte-identical to before.
+- The engine's own GLB is no longer made (about 30 s). `run-engine.ps1 -EngineGlb` still does it.
+
+Tried and left off: `TRELLIS2_SDPA_FLASH=1` saved about 15 s on the chair before the fix but changes
+the shape; `NVIDIA_TF32_OVERRIDE=1` made no difference to speed or output.
+
+The default ("auto") setting was stopped unfinished after 17 minutes and has not been retried since.
 ## UV map: fails as shipped
 
 | Input to the engine's UV step | Triangles | UV pieces |
