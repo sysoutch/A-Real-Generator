@@ -1,6 +1,9 @@
 //! Small meshes the tests share.
 #![allow(dead_code)]
 
+pub mod inside_out;
+pub mod uv_check;
+
 use finish::mesh::{DenseMesh, Mesh};
 use std::collections::HashMap;
 
@@ -68,4 +71,26 @@ pub fn bad_edges(mesh: &Mesh) -> usize {
         }
     }
     edges.values().filter(|&&n| n != 2).count()
+}
+
+/// A gently curved sheet without thickness, like a page: x and y from -0.5 to 0.5.
+pub fn page() -> DenseMesh {
+    const STEPS: usize = 60;
+    let mut mesh = DenseMesh { positions: vec![], colors: vec![], triangles: vec![] };
+    for y in 0..=STEPS {
+        for x in 0..=STEPS {
+            let (u, v) = (x as f32 / STEPS as f32 - 0.5, y as f32 / STEPS as f32 - 0.5);
+            // Tilted, so that no side lines up with the rebuilding grid.
+            mesh.positions.push([u + 0.3 * v, v - 0.3 * u, 0.4 * u + 0.1 * (4.0 * u + 1.5 * v).sin()]);
+            mesh.colors.push(RED);
+        }
+    }
+    for y in 0..STEPS {
+        for x in 0..STEPS {
+            let a = (y * (STEPS + 1) + x) as u32;
+            let b = a + STEPS as u32 + 1;
+            mesh.triangles.extend([[a, a + 1, b + 1], [a, b + 1, b]]);
+        }
+    }
+    mesh
 }

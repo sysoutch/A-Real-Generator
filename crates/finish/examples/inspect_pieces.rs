@@ -1,8 +1,13 @@
 //! Shows what the UV pieces of one mesh are made of: cargo run --release --example inspect_pieces -- IN.t2mesh [grid] [triangles]
 use finish::mesh::{cross, dot, normalize, sub, Vec3};
-use finish::unwrap::{unwrap_with, Cutting};
+use finish::unwrap::unwrap;
 use finish::{rebuild, simplify, t2mesh, Settings};
 use std::collections::HashMap;
+
+#[path = "../tests/common/inside_out.rs"]
+mod inside_out;
+#[path = "../tests/common/uv_check.rs"]
+mod uv_check;
 
 fn root(parent: &mut [u32], mut i: u32) -> u32 {
     while parent[i as usize] != i {
@@ -42,6 +47,8 @@ fn main() -> anyhow::Result<()> {
     let source = t2mesh::parse(&std::fs::read(std::env::args().nth(1).expect("a .t2mesh file"))?)?;
     let shell = rebuild::outer_surface(&source, grid)?;
     let mesh = simplify::to_triangle_count(&shell, triangles);
+    println!("inside out before simplifying: {:.3}%", 100.0 * inside_out::inside_out_share(&shell, 1000));
+    println!("inside out: {:.3}%", 100.0 * inside_out::inside_out_share(&mesh, 1000));
     let bodies = parts(&mesh.positions, &mesh.triangles);
     println!("separate bodies: {}, under 100 triangles: {}", bodies.len(), bodies.iter().filter(|b| b.0 < 100).count());
 
@@ -64,7 +71,11 @@ fn main() -> anyhow::Result<()> {
     }
     println!("edges shared by other than two triangles: {}", edges.values().filter(|e| e.len() != 2).count());
 
-    let result = unwrap_with(&mesh, 2048, Cutting::default())?;
+    let clock = std::time::Instant::now();
+    let result = unwrap(&mesh, 2048)?;
+    let uv = uv_check::check(&result);
+    println!("unwrap {:.1}s, {} pieces, {}x{}, overlap {:.4}%, texture used {:.0}%, stretch {:.2} for 99% of the surface, worst {:.2}",
+        clock.elapsed().as_secs_f32(), result.chart_count, result.width, result.height, 100.0 * uv.overlap, 100.0 * uv.filled, uv.stretch_99, uv.stretch_worst);
     let pieces = parts(&result.positions, &result.triangles);
     let area: f32 = pieces.iter().map(|p| p.1).sum();
     for top in [50, 100, 300, 1000] {

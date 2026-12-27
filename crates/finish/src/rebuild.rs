@@ -27,8 +27,13 @@ const FINAL_ROUNDS: usize = 8;
 /// Taubin smoothing: a shrinking step and a slightly larger growing step.
 const SMOOTHING_STEPS: [f32; 2] = [0.5, -0.53];
 
-/// Gap left above the original, in cells, so the two sides of a thin sheet stay apart.
+/// Gap left above the original, in cells.
 const SKIN: f32 = 0.1;
+/// The same for sheets with open space right behind them. Any thinner, and front and back
+/// poke through each other once there are fewer triangles.
+const THIN_SKIN: f32 = 0.3;
+/// How far behind the surface to look for open space, in cells. Beyond the wall itself.
+const THIN_PROBE: f32 = WALL + 0.5;
 /// Vertices further out than this, in cells, span a sealed gap and stay where they are.
 const PULL_REACH: f32 = 1.5;
 
@@ -54,6 +59,13 @@ impl Grid {
     }
     fn index(&self, n: [usize; 3]) -> usize {
         n[0] + self.size[0] * (n[1] + self.size[1] * n[2])
+    }
+    /// Index of the node closest to a point inside the grid.
+    fn nearest(&self, p: Vec3) -> usize {
+        self.index(std::array::from_fn(|k| {
+            let n = ((p[k] - self.origin[k]) / self.cell).round().max(0.0) as usize;
+            n.min(self.size[k] - 1)
+        }))
     }
     fn position(&self, n: Vec3) -> Vec3 {
         add(self.origin, scale(n, self.cell))
@@ -89,7 +101,7 @@ pub fn outer_surface(source: &DenseMesh, resolution: u32) -> Result<Mesh> {
         triangles: buffer.indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect(),
     };
     smooth(&mut mesh, SMOOTHING_ROUNDS);
-    pull_onto(&mut mesh, source, grid.cell);
+    pull_onto(&mut mesh, source, &grid, &outside);
     smooth(&mut mesh, FINAL_ROUNDS);
     if signed_volume(&mesh) < 0.0 {
         mesh.triangles.iter_mut().for_each(|t| t.swap(1, 2));
@@ -168,15 +180,22 @@ fn smooth(mesh: &mut Mesh, rounds: usize) {
     }
 }
 
-fn pull_onto(mesh: &mut Mesh, source: &DenseMesh, cell: f32) {
+fn pull_onto(mesh: &mut Mesh, source: &DenseMesh, grid: &Grid, outside: &[bool]) {
+    let cell = grid.cell;
     let search = TriangleGrid::new(&source.positions, &source.triangles, cell);
     mesh.positions.par_iter_mut().for_each(|p| {
         let Some(hit) = search.closest(*p, PULL_REACH * cell) else { return };
         let corners = source.triangles[hit.triangle].map(|i| source.positions[i as usize]);
         let surface: Vec3 =
             std::array::from_fn(|k| (0..3).map(|i| corners[i][k] * hit.barycentric[i]).sum());
-        if hit.distance > SKIN * cell {
-            *p = add(surface, scale(sub(*p, surface), SKIN * cell / hit.distance));
+        if hit.distance == 0.0 {
+            return;
+        }
+        let outwards = scale(sub(*p, surface), 1.0 / hit.distance);
+        let behind = sub(surface, scale(outwards, THIN_PROBE * cell));
+        let skin = if outside[grid.nearest(behind)] { THIN_SKIN } else { SKIN } * cell;
+        if hit.distance > skin {
+            *p = add(surface, scale(outwards, skin));
         }
     });
 }

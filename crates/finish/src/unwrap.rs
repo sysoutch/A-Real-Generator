@@ -1,10 +1,17 @@
-//! Cuts the surface into flat pieces and packs them into one square (xatlas).
+//! Cuts the surface into flat pieces (xatlas), joins small ones, and packs them into one square.
 
-use crate::mesh::{Mesh, Vec3};
+use crate::flatten::flat_area;
+use crate::merge::{merge, Piece, Vec2};
+use crate::mesh::{cross, dot, sub, Mesh, Vec3};
+use crate::pack::pack;
 use anyhow::{bail, ensure, Result};
+use std::collections::HashMap;
 
 /// Texels between pieces, so colours do not bleed when the texture is scaled down.
 pub const PADDING: u32 = 4;
+/// Smallest distance between unrelated parts of one piece, in texels.
+const GAP: f64 = 2.0;
+
 /// How the surface is cut. Higher weights avoid that property more strongly.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -52,12 +59,13 @@ struct RawResult {
     width: u32,
     height: u32,
     source_vertex: *mut u32,
+    chart: *mut i32,
     uv: *mut f32,
     indices: *mut u32,
 }
 
 extern "C" {
-    fn finish_unwrap(
+    fn finish_cut(
         positions: *const f32, normals: *const f32, vertex_count: u32,
         indices: *const u32, index_count: u32,
         options: *const Options, out: *mut RawResult,
@@ -65,47 +73,127 @@ extern "C" {
     fn finish_unwrap_free(result: *mut RawResult);
 }
 
-pub fn unwrap(mesh: &Mesh, resolution: u32) -> Result<Unwrapped> {
-    unwrap_with(mesh, resolution, Cutting::default())
+/// What xatlas hands back, copied into Rust.
+struct Atlas {
+    source_vertex: Vec<u32>,
+    chart: Vec<i32>,
+    uv: Vec<[f32; 2]>,
+    triangles: Vec<[u32; 3]>,
 }
 
-pub fn unwrap_with(mesh: &Mesh, resolution: u32, cutting: Cutting) -> Result<Unwrapped> {
-    ensure!(!mesh.triangles.is_empty(), "nothing to unwrap");
-    let normals = mesh.vertex_normals();
-    let options = Options { resolution, padding: PADDING, cutting };
-    // SAFETY: the pointers cover the counts passed with them and outlive the call;
-    // the result is copied out before its memory is released.
+/// Runs one of the native calls and copies its result out before releasing it.
+fn collect(call: impl FnOnce(&mut RawResult) -> i32) -> Result<Atlas> {
+    // SAFETY: all-zero is a valid empty result; on success the native side has filled every
+    // array with the counts it reports, and they are not used after being released.
     unsafe {
         let mut raw = std::mem::zeroed::<RawResult>();
-        let status = finish_unwrap(
-            mesh.positions.as_flattened().as_ptr(),
-            normals.as_flattened().as_ptr(),
-            mesh.positions.len() as u32,
-            mesh.triangles.as_flattened().as_ptr(),
-            mesh.triangles.len() as u32 * 3,
-            &options,
-            &mut raw,
-        );
-        match status {
+        match call(&mut raw) {
             0 => {}
             1 => bail!("the unwrapper refused the mesh"),
             _ => bail!("the UV pieces did not fit on one texture"),
         }
         let vertices = raw.vertex_count as usize;
-        let sources = std::slice::from_raw_parts(raw.source_vertex, vertices);
         let uv = std::slice::from_raw_parts(raw.uv, vertices * 2);
         let indices = std::slice::from_raw_parts(raw.indices, raw.index_count as usize);
-        let (width, height) = (raw.width as f32, raw.height as f32);
-        let result = Unwrapped {
-            positions: sources.iter().map(|&i| mesh.positions[i as usize]).collect(),
-            normals: sources.iter().map(|&i| normals[i as usize]).collect(),
-            uvs: uv.chunks_exact(2).map(|c| [c[0] / width, c[1] / height]).collect(),
+        let atlas = Atlas {
+            source_vertex: std::slice::from_raw_parts(raw.source_vertex, vertices).to_vec(),
+            chart: std::slice::from_raw_parts(raw.chart, vertices).to_vec(),
+            uv: uv.chunks_exact(2).map(|c| [c[0], c[1]]).collect(),
             triangles: indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect(),
-            chart_count: raw.chart_count,
-            width: raw.width as usize,
-            height: raw.height as usize,
         };
         finish_unwrap_free(&mut raw);
-        Ok(result)
+        Ok(atlas)
+    }
+}
+
+pub fn unwrap(mesh: &Mesh, resolution: u32) -> Result<Unwrapped> {
+    let pieces = cut(mesh, Cutting::default())?;
+    let texel = (mesh_area(mesh) as f64).sqrt() / resolution as f64;
+    let pieces = merge(mesh, pieces, GAP * texel);
+    let placed = pack(&pieces, resolution, PADDING)?;
+    Ok(assemble(mesh, &pieces, &placed, resolution))
+}
+
+fn mesh_area(mesh: &Mesh) -> f32 {
+    mesh.triangles.iter().map(|t| area(t.map(|i| mesh.positions[i as usize]))).sum()
+}
+
+fn area([a, b, c]: [Vec3; 3]) -> f32 {
+    let n = cross(sub(b, a), sub(c, a));
+    dot(n, n).sqrt() / 2.0
+}
+
+/// First cut: many small pieces, each laid flat at the mesh's own scale.
+pub fn cut(mesh: &Mesh, cutting: Cutting) -> Result<Vec<Piece>> {
+    /// The cutter also packs, although only the shapes of the pieces are used.
+    const ROUGH_RESOLUTION: u32 = 1024;
+    ensure!(!mesh.triangles.is_empty(), "nothing to unwrap");
+    let normals = mesh.vertex_normals();
+    let options = Options { resolution: ROUGH_RESOLUTION, padding: 0, cutting };
+    // SAFETY: the pointers cover the counts passed with them and outlive the call.
+    let atlas = collect(|out| unsafe {
+        finish_cut(
+            mesh.positions.as_flattened().as_ptr(), normals.as_flattened().as_ptr(), mesh.positions.len() as u32,
+            mesh.triangles.as_flattened().as_ptr(), mesh.triangles.len() as u32 * 3,
+            &options, out,
+        )
+    })?;
+
+    let mut groups: HashMap<(i32, usize), Vec<u32>> = HashMap::new();
+    for (face, t) in atlas.triangles.iter().enumerate() {
+        let chart = atlas.chart[t[0] as usize];
+        // Triangles xatlas gave up on become pieces of their own.
+        groups.entry((chart, if chart < 0 { face } else { 0 })).or_default().push(face as u32);
+    }
+    let mut groups: Vec<_> = groups.into_iter().collect();
+    groups.sort_by_key(|(key, _)| *key);
+    Ok(groups.into_iter().map(|((chart, _), faces)| piece(mesh, &atlas, chart, faces)).collect())
+}
+
+fn piece(mesh: &Mesh, atlas: &Atlas, chart: i32, faces: Vec<u32>) -> Piece {
+    let mut local: HashMap<u32, u32> = HashMap::new();
+    let (mut vertices, mut uv): (Vec<u32>, Vec<Vec2>) = (vec![], vec![]);
+    let triangles: Vec<[u32; 3]> = faces
+        .iter()
+        .map(|&f| {
+            atlas.triangles[f as usize].map(|v| {
+                *local.entry(v).or_insert_with(|| {
+                    vertices.push(atlas.source_vertex[v as usize]);
+                    uv.push(atlas.uv[v as usize].map(|c| c as f64));
+                    vertices.len() as u32 - 1
+                })
+            })
+        })
+        .collect();
+    let corners = |t: &[u32; 3]| t.map(|i| mesh.positions[vertices[i as usize] as usize]);
+    if chart < 0 {
+        uv = crate::flatten::at_rest(corners(&triangles[0])).to_vec();
+    }
+    // Packing may have resized the piece or turned it over; undo both.
+    let real: f64 = triangles.iter().map(|t| area(corners(t)) as f64).sum();
+    let flat: f64 = triangles.iter().map(|t| flat_area(t.map(|i| uv[i as usize]))).sum();
+    let size = (real / flat.abs().max(1e-12)).sqrt();
+    let turn = if flat < 0.0 { -size } else { size };
+    uv.iter_mut().for_each(|c| *c = [c[0] * turn, c[1] * size]);
+    Piece::new(faces, triangles, vertices, uv)
+}
+
+fn assemble(mesh: &Mesh, pieces: &[Piece], placed: &[Vec<Vec2>], resolution: u32) -> Unwrapped {
+    let normals = mesh.vertex_normals();
+    let sources = || pieces.iter().flat_map(|p| &p.vertices).map(|&v| v as usize);
+    let mut triangles = vec![];
+    let mut first = 0;
+    for piece in pieces {
+        triangles.extend(piece.triangles.iter().map(|t| t.map(|i| i + first)));
+        first += piece.vertices.len() as u32;
+    }
+    Unwrapped {
+        positions: sources().map(|v| mesh.positions[v]).collect(),
+        normals: sources().map(|v| normals[v]).collect(),
+        uvs: placed.iter().flatten().map(|uv| uv.map(|c| c as f32)).collect(),
+        triangles,
+        chart_count: pieces.len() as u32,
+        width: resolution as usize,
+        height: resolution as usize,
     }
 }

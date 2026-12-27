@@ -90,6 +90,7 @@ fn writes_a_glb_with_two_textures() {
     let json: serde_json::Value = serde_json::from_slice(&glb[20..20 + json_length]).unwrap();
     assert_eq!(json["images"].as_array().unwrap().len(), 2);
     assert!(report.triangles <= 600 && report.charts > 0);
+    assert_eq!((report.texture_width, report.texture_height), (256, 256));
 }
 
 #[test]
@@ -106,4 +107,36 @@ fn the_rebuilt_shell_is_not_fatter_than_the_original() {
         let reach = p.iter().fold(0.0f32, |m, v| m.max(v.abs()));
         assert!((reach - 0.5).abs() < 0.25 / grid as f32, "off by {} cells", (reach - 0.5) * grid as f32);
     }
+}
+
+#[test]
+fn a_thin_page_stays_whole_after_simplifying() {
+    let shell = rebuild::outer_surface(&common::page(), 64).unwrap();
+    for triangles in [1000, 200, 120] {
+        let small = simplify::to_triangle_count(&shell, triangles);
+        let flaws = common::inside_out::inside_out_share(&small, 400);
+        assert!(flaws < 0.001, "{triangles} triangles: {:.3}% inside out", flaws * 100.0);
+    }
+}
+
+#[test]
+fn a_box_unfolds_into_one_sound_piece() {
+    let shell = simplify::to_triangle_count(&rebuild::outer_surface(&torn_box(), 64).unwrap(), 500);
+    let result = unwrap::unwrap(&shell, 256).unwrap();
+    let uv = common::uv_check::check(&result);
+    assert_eq!(uv.overlap, 0.0);
+    assert!(result.chart_count <= 2, "{} pieces", result.chart_count);
+    assert!(uv.stretch_worst < 2.5, "stretched {} times", uv.stretch_worst);
+}
+
+#[test]
+fn merging_keeps_a_messy_surface_sound_and_cuts_the_pieces() {
+    let shell = simplify::to_triangle_count(&rebuild::outer_surface(&common::tangle(), 48).unwrap(), 6000);
+    let before = unwrap::cut(&shell, unwrap::Cutting::default()).unwrap().len() as u32;
+    let result = unwrap::unwrap(&shell, 1024).unwrap();
+    let uv = common::uv_check::check(&result);
+    assert_eq!(uv.overlap, 0.0);
+    assert_eq!(result.triangles.len(), shell.triangles.len(), "lost triangles");
+    assert!(result.chart_count * 2 < before, "{before} pieces became {}", result.chart_count);
+    assert!(uv.stretch_worst < 4.0, "stretched {} times", uv.stretch_worst);
 }

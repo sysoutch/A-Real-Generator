@@ -5,8 +5,11 @@
 //! simplified, unwrapped, and the original colours are baked onto it.
 
 pub mod bake;
+mod flatten;
 pub mod glb;
+pub mod merge;
 pub mod mesh;
+mod pack;
 mod pinch;
 pub mod rebuild;
 pub mod simplify;
