@@ -94,3 +94,49 @@ pub fn page() -> DenseMesh {
     }
     mesh
 }
+
+/// A hollow box of side 1 around the origin, made of sheets without thickness.
+/// The top has an opening of the given width and length in its middle; `sides` false leaves
+/// only the top, a plate with a hole.
+pub fn box_with_opening([width, length]: [f32; 2], sides: bool) -> DenseMesh {
+    let (h, l) = (width / 2.0, length / 2.0);
+    let sheet = |a: [f32; 2], b: [f32; 2]| [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]];
+    let mut quads: Vec<[[f32; 3]; 4]> = [
+        sheet([-0.5, -0.5], [0.5, -l]),
+        sheet([-0.5, l], [0.5, 0.5]),
+        sheet([-0.5, -l], [-h, l]),
+        sheet([h, -l], [0.5, l]),
+    ]
+    .iter()
+    .map(|q| q.map(|[x, y]| [x, y, 0.5]))
+    .collect();
+    if sides {
+        let whole = sheet([-0.5, -0.5], [0.5, 0.5]);
+        quads.push(whole.map(|[x, y]| [x, y, -0.5]));
+        for side in [-0.5, 0.5] {
+            quads.push(whole.map(|[a, b]| [side, a, b]));
+            quads.push(whole.map(|[a, b]| [a, side, b]));
+        }
+    }
+    let mut mesh = DenseMesh { positions: vec![], colors: vec![], triangles: vec![] };
+    for q in quads {
+        let first = mesh.positions.len() as u32;
+        mesh.positions.extend(q);
+        mesh.colors.extend([RED; 4]);
+        mesh.triangles.extend([[first, first + 1, first + 2], [first, first + 2, first + 3]]);
+    }
+    mesh
+}
+
+pub fn volume(mesh: &Mesh) -> f32 {
+    let corner = |i: u32| mesh.positions[i as usize];
+    let six_times: f32 = mesh
+        .triangles
+        .iter()
+        .map(|t| {
+            let [a, b, c] = t.map(corner);
+            a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])
+        })
+        .sum();
+    six_times / 6.0
+}

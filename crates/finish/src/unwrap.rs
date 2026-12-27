@@ -109,9 +109,24 @@ fn collect(call: impl FnOnce(&mut RawResult) -> i32) -> Result<Atlas> {
 pub fn unwrap(mesh: &Mesh, resolution: u32) -> Result<Unwrapped> {
     let pieces = cut(mesh, Cutting::default())?;
     let texel = (mesh_area(mesh) as f64).sqrt() / resolution as f64;
+    let pieces = pieces.into_iter().flat_map(|p| if p.has_one_outside() { vec![p] } else { shatter(mesh, &p) }).collect();
     let pieces = merge(mesh, pieces, GAP * texel);
     let placed = pack(&pieces, resolution, PADDING)?;
     Ok(assemble(mesh, &pieces, &placed, resolution))
+}
+
+/// Breaks a piece into its triangles. xatlas sometimes hands over a piece that covers itself;
+/// joining puts the triangles back together, checking every step.
+fn shatter(mesh: &Mesh, piece: &Piece) -> Vec<Piece> {
+    piece
+        .faces
+        .iter()
+        .map(|&face| {
+            let corners = mesh.triangles[face as usize];
+            let uv = crate::flatten::at_rest(corners.map(|i| mesh.positions[i as usize]));
+            Piece::new(vec![face], vec![[0, 1, 2]], corners.to_vec(), uv.to_vec())
+        })
+        .collect()
 }
 
 fn mesh_area(mesh: &Mesh) -> f32 {

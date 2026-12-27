@@ -2,12 +2,14 @@
 //!
 //! 1. Measure the distance from every grid node to the nearest triangle.
 //! 2. Flood in from the outside; nodes near a triangle act as a wall, so small
-//!    tears are sealed and everything hidden inside stays inside.
+//!    tears are sealed and everything hidden inside stays inside. Wider tears are closed
+//!    where they lead into a hollow body.
 //! 3. Fill pinches, extract the boundary of the flooded region and smooth off the grid steps.
 //! 4. Pull the shell back onto the original, since the wall made everything fatter.
 
 use crate::mesh::{add, bounds, cross, dot, scale, sub, DenseMesh, Mesh, Vec3};
 use crate::pinch::remove_pinches;
+use crate::rooms::close_rooms;
 use crate::spatial::{closest_on_triangle, TriangleGrid};
 use anyhow::{ensure, Result};
 use fast_surface_nets::ndshape::RuntimeShape;
@@ -76,7 +78,8 @@ pub fn outer_surface(source: &DenseMesh, resolution: u32) -> Result<Mesh> {
     let grid = Grid::around(&source.positions, resolution);
     ensure!(grid.cell > 0.0 && grid.cell.is_finite(), "the mesh has no size");
     let distances = distance_field(source, &grid);
-    let outside = flood_from_corner(&distances, &grid);
+    let mut outside = flood_from_corner(&distances, &grid);
+    close_rooms(&mut outside, grid.size);
 
     let wall = WALL * grid.cell;
     let mut field: Vec<f32> = distances

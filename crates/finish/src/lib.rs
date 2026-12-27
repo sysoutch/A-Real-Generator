@@ -12,6 +12,7 @@ pub mod mesh;
 mod pack;
 mod pinch;
 pub mod rebuild;
+mod rooms;
 pub mod simplify;
 pub mod spatial;
 pub mod t2mesh;

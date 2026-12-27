@@ -41,6 +41,27 @@ impl Piece {
         let outline = edges().filter(|&[a, b]| uses[&(a.min(b), a.max(b))] == 1).collect();
         Self { faces, triangles, vertices, uv, outline }
     }
+
+    /// Around the outside the outline runs anticlockwise, around holes clockwise. Relaxing can
+    /// turn a small hole inside out; it then runs like an outside, and the piece covers itself
+    /// although no edges cross.
+    pub fn has_one_outside(&self) -> bool {
+        let mut next: HashMap<u32, Vec<u32>> = HashMap::new();
+        for &[a, b] in &self.outline {
+            next.entry(a).or_default().push(b);
+        }
+        let mut outsides = 0;
+        for &[start, _] in &self.outline {
+            let (mut at, mut area) = (start, 0.0);
+            while let Some(to) = next.get_mut(&at).and_then(Vec::pop) {
+                let (a, b) = (self.uv[at as usize], self.uv[to as usize]);
+                area += a[0] * b[1] - a[1] * b[0];
+                at = to;
+            }
+            outsides += (area > 0.0) as u32;
+        }
+        outsides == 1
+    }
 }
 
 /// Which mesh triangles touch each edge.
@@ -174,7 +195,7 @@ impl Joiner<'_> {
         let sound = moving
             .iter()
             .all(|t| stretch(t.map(|i| positions[i as usize]), t.map(|i| joined.uv[i as usize])) <= MAX_STRETCH);
-        (sound && !self.outline_collides(&joined, &positions, &free)).then_some(joined)
+        (sound && joined.has_one_outside() && !self.outline_collides(&joined, &positions, &free)).then_some(joined)
     }
 
     /// The longest unbroken run of shared outline. Joining along one run only keeps the

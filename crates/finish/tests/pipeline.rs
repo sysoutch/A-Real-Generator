@@ -140,3 +140,41 @@ fn merging_keeps_a_messy_surface_sound_and_cuts_the_pieces() {
     assert!(result.chart_count * 2 < before, "{before} pieces became {}", result.chart_count);
     assert!(uv.stretch_worst < 4.0, "stretched {} times", uv.stretch_worst);
 }
+
+/// The engine sometimes tears holes into thin walls, through which one sees the hollow inside.
+#[test]
+fn a_torn_hole_into_a_hollow_body_is_closed() {
+    let cell = 1.0 / 64.0;
+    let shell = rebuild::outer_surface(&common::box_with_opening([6.0 * cell; 2], true), 64).unwrap();
+    assert!(is_closed(&shell));
+    let volume = common::volume(&shell);
+    assert!(volume > 0.95, "the inside is open, volume {volume}");
+}
+
+#[test]
+fn a_real_opening_stays_open() {
+    let shell = rebuild::outer_surface(&common::box_with_opening([0.5; 2], true), 64).unwrap();
+    assert!(is_closed(&shell));
+    let volume = common::volume(&shell);
+    assert!(volume < 0.3, "the inside is filled, volume {volume}");
+}
+
+/// Like the ironwork of a chair: open air on both sides, so nothing is hidden behind the hole.
+#[test]
+fn a_hole_through_a_plate_stays_open() {
+    let cell = 1.0 / 64.0;
+    let shell = rebuild::outer_surface(&common::box_with_opening([6.0 * cell; 2], false), 64).unwrap();
+    assert!(is_closed(&shell));
+    for p in &shell.positions {
+        assert!(p[0].abs().max(p[1].abs()) > 1.5 * cell, "the hole is filled at {p:?}");
+    }
+}
+
+/// Like the vents of a lantern: an opening that is large for the hollow behind it is meant to be there.
+#[test]
+fn an_opening_into_a_small_hollow_stays_open() {
+    let shell = rebuild::outer_surface(&common::box_with_opening([0.25, 0.9], true), 24).unwrap();
+    assert!(is_closed(&shell));
+    let volume = common::volume(&shell);
+    assert!(volume < 0.5, "the inside is filled, volume {volume}");
+}
