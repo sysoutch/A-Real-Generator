@@ -1,0 +1,35 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 8186496..205f401 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -4,6 +4,11 @@ project(trellis2.cpp VERSION 0.1.0 LANGUAGES C CXX)
+ set(CMAKE_CXX_STANDARD 14)
+ set(CMAKE_CXX_STANDARD_REQUIRED ON)
+ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
++if(MSVC)
++    # M_PI and friends are not exposed by default; sources are UTF-8.
++    add_compile_definitions(_USE_MATH_DEFINES NOMINMAX _CRT_SECURE_NO_WARNINGS)
++    add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/utf-8>)
++endif()
+ 
+ if(NOT CMAKE_BUILD_TYPE)
+     set(CMAKE_BUILD_TYPE Release)
+diff --git a/trellis2.cpp b/trellis2.cpp
+index 5234b2b..d35fb77 100644
+--- a/trellis2.cpp
++++ b/trellis2.cpp
+@@ -22,6 +22,14 @@
+ #include <thread>
+ #include <unordered_map>
+ 
++#ifdef _WIN32
++// MSVC has no POSIX setenv; same contract: keep the user's value unless overwrite.
++static int setenv(const char * name, const char * value, int overwrite) {
++    if (!overwrite && std::getenv(name)) return 0;
++    return _putenv_s(name, value);
++}
++#endif
++
+ #ifdef TRELLIS2_HAVE_RMBG
+ #include "rmbg_capi.h"
+ #include "stb_image_write.h"
