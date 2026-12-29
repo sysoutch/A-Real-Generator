@@ -22,6 +22,8 @@ if (Test-Path $OwnCuda) {
     $env:CUDA_PATH = $OwnCuda
     $env:PATH = (Join-Path $OwnCuda 'bin') + [IO.Path]::PathSeparator + $env:PATH
     $options += "-DCUDAToolkit_ROOT=$OwnCuda"
+    # An installed toolkit is known to the system; this one the linker has to be shown.
+    if ($IsLinux) { $options += "-DCMAKE_EXE_LINKER_FLAGS=-Wl,-rpath-link,$OwnCuda/lib" }
 }
 if ($Portable) { $options += '-DGGML_NATIVE=OFF' }
 

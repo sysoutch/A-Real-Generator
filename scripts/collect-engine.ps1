@@ -19,8 +19,11 @@ if ($IsWindows) {
 } else {
     # -a keeps the links between the names of a library, instead of storing it several times.
     bash -c 'set -e; cp -a "$1"/examples/t2_generate "$1"/examples/t2_texture "$3"
-        find "$1" -maxdepth 2 -name "*.so*" -not -path "*/_deps/*" -exec cp -a {} "$3" \;
-        for name in cudart cublas cublasLt; do cp -a "$2"/lib*/lib$name.so.12* "$3"; done' collect $Build $Cuda $Target
+        find "$1" -name "lib*.so*" -exec cp -a {} "$3" \;
+        for name in cudart cublas cublasLt; do cp -a "$2"/lib/lib$name.so.12* "$3"; done
+        # Every library must be found in this folder or belong to the system. The driver brings libcuda.
+        missing=$(cd "$3"; LD_LIBRARY_PATH=. ldd t2_generate t2_texture *.so* | grep "not found" | grep -v libcuda.so || true)
+        [ -z "$missing" ] || { echo "$missing"; exit 1; }' collect $Build $Cuda $Target
     if ($LASTEXITCODE) { throw 'copying the engine failed' }
 }
 $licences = New-Item -ItemType Directory "$Target/licences"
