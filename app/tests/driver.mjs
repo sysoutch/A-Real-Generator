@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
 export const project = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-/** `quick` rebuilds in seconds; the last check before a commit uses `release`. */
-const PROGRAM = join(project, 'target', process.env.PROFILE ?? 'quick', 'a-real-generator.exe');
+/** `quick` rebuilds in seconds; the last check before a commit uses `release`. PROGRAM opens another one, such as an unpacked release. */
+const PROGRAM = process.env.PROGRAM ?? join(project, 'target', process.env.PROFILE ?? 'quick', 'a-real-generator.exe');
 const START_TIME = 20_000;
 
 /** `models`: the real files by default, or an empty folder to see the app as on the first start. */

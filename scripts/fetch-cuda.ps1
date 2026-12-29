@@ -5,7 +5,7 @@ $ProgressPreference = 'SilentlyContinue'   # drawing progress makes unpacking ma
 
 $Version = '12.8.1'   # the first with full support for RTX 50 cards
 $Source = 'https://developer.download.nvidia.com/compute/cuda/redist'
-$Parts = 'cuda_nvcc', 'cuda_cudart', 'libcublas', 'cuda_nvrtc', 'cuda_profiler_api'
+$Parts = 'cuda_nvcc', 'cuda_cudart', 'cuda_cccl', 'libcublas', 'cuda_nvrtc', 'cuda_profiler_api'
 
 $Target = Join-Path (Split-Path $PSScriptRoot) 'build/cuda'
 $platform = if ($IsWindows) { 'windows-x86_64' } else { 'linux-x86_64' }
@@ -34,5 +34,7 @@ foreach ($part in $Parts) {
     Remove-Item $archive
     "ok    $part"
 }
+# The compiler looks in lib64, as in an installed toolkit, but the parts come with lib.
+if ($IsLinux) { ln -s lib "$fresh/lib64" }
 Move-Item $fresh $Target
 "CUDA $Version is in $Target"
