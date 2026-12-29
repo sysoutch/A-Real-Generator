@@ -46,7 +46,8 @@ sudo apt install libwebkit2gtk-4.1-0 libgomp1 curl
 Choose a folder with plain letters only in its path (no ä, é or similar). Pictures, models and settings
 are kept inside it. To update, unpack the new version over the old one.
 
-HEIC photos from iPhones and AVIF pictures open on Windows only.
+HEIC photos from iPhones and AVIF pictures open on Windows only. If Windows lacks what it needs for them, the
+app names the extensions to get from the Microsoft Store.
 
 ## Selling what you make
 
