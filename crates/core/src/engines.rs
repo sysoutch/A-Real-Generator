@@ -36,6 +36,10 @@ impl Tools {
         Self::new(programs, &root.join("vendor/sd-cpp"), &engine.join("examples"), libraries)
     }
 
+    pub fn is_release(programs: &Path) -> bool {
+        programs.join(RELEASE_ENGINE).is_dir()
+    }
+
     /// A release brings the 3D engine along. The picture engine is downloaded into `home`.
     pub fn in_release(home: &Path, programs: &Path) -> Self {
         let engine = programs.join(RELEASE_ENGINE);

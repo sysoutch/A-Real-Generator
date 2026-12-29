@@ -185,8 +185,11 @@ fn allow_library(app: &AppHandle, runner: &Runner) -> Result<()> {
     Ok(app.asset_protocol_scope().allow_directory(folder, true)?)
 }
 
-/// Where the app was built, or nothing when it runs from a release.
+/// Where the app was built, or nothing when it runs from a release, wherever that was unpacked.
 fn project_folder(programs: &Path) -> Option<&Path> {
+    if Tools::is_release(programs) {
+        return None;
+    }
     programs.ancestors().find(|f| f.join(PROJECT_MARK).exists())
 }
 

@@ -383,7 +383,11 @@ fn unpacking_keeps_programs_runnable() {
 
 #[test]
 fn a_release_finds_its_engine_beside_the_app() {
-    let (home, programs) = (Path::new("home"), Path::new("app"));
+    let folder = tempfile::tempdir().unwrap();
+    let (home, programs) = (Path::new("home"), folder.path());
+    assert!(!Tools::is_release(programs));
+    std::fs::create_dir(programs.join("engine-3d")).unwrap();
+    assert!(Tools::is_release(programs));
     let tools = Tools::in_release(home, programs);
     assert_eq!(tools.shape.parent(), Some(programs.join("engine-3d").as_path()));
     assert!(tools.picture.starts_with(home) && tools.cutout.starts_with(programs));
