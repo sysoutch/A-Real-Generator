@@ -60,20 +60,31 @@ impl Home {
     fn path(&self) -> &Path {
         self.folder.path()
     }
-    /// Empty files of the right size stand for the real ones.
+    /// Empty files of the right size stand for the real ones, and fake programs for the engines.
     fn with_files(self) -> Self {
-        for file in packs().iter().flat_map(|p| &p.files).filter(|f| !f.archive) {
-            let path = self.path().join("models").join(file.path);
+        for file in packs().iter().flat_map(|p| &p.files) {
+            let path = match file.key_file {
+                Some(key_file) => self.engines().join(key_file),
+                None => self.path().join("models").join(file.path),
+            };
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            make_sparse(&path, file.size);
+            if file.key_file.is_some() {
+                std::fs::copy(FAKE, path).unwrap();
+            } else {
+                make_sparse(&path, file.size);
+            }
         }
         self
+    }
+    fn engines(&self) -> PathBuf {
+        self.path().join("engines")
     }
     fn runner(&self) -> (Runner, Arc<Mutex<Vec<Vec<Job>>>>) {
         let program = PathBuf::from(FAKE);
         let tools = Tools {
-            picture: program.clone(), cutout: program.clone(), shape: program.clone(),
-            paint: program.clone(), finish: program, libraries: vec![],
+            picture: self.engines().join(format!("sd-cli{}", std::env::consts::EXE_SUFFIX)),
+            cutout: program.clone(), shape: program.clone(), paint: program.clone(), finish: program,
+            libraries: vec![], downloaded: self.engines(),
         };
         let seen = Arc::new(Mutex::new(vec![]));
         let record = seen.clone();
@@ -246,13 +257,42 @@ fn half_a_file_is_not_ready_and_only_the_rest_is_missing() {
     let home = Home::new();
     let pack = packs().into_iter().find(|p| p.id == "cutout").unwrap();
     let models = home.path().join("models");
-    let state = || catalogue::state(&pack, &models, Path::new(FAKE));
+    let state = || catalogue::state(&pack, &models, &home.engines());
     assert_eq!((state().ready, state().missing), (false, 489666272));
     std::fs::create_dir_all(models.join("cutout")).unwrap();
     std::fs::write(catalogue::part_path(&pack.files[0], &models), [0; 1000]).unwrap();
     assert_eq!((state().ready, state().missing), (false, 489665272));
     std::fs::write(models.join(pack.files[0].path), [0; 1000]).unwrap();
     assert!(!state().ready, "a file of the wrong size counts as ready");
+}
+
+#[test]
+fn nothing_is_downloaded_twice() {
+    let packs = packs();
+    let mut files: Vec<&str> = packs.iter().flat_map(|p| &p.files).map(|f| f.path).collect();
+    files.sort();
+    let all = files.len();
+    files.dedup();
+    assert_eq!(files.len(), all);
+}
+
+/// The libraries of the graphics card belong to both engines, and an older version of the app may have fetched them.
+#[test]
+fn both_engines_wait_for_the_graphics_card_libraries() {
+    let home = Home::new().with_files();
+    let (runner, _) = home.runner();
+    let graphics = packs().into_iter().find(|p| p.id == "graphics").unwrap();
+    let ready = || runner.packs().iter().find(|p| p.id == "graphics").unwrap().ready;
+    let item = runner.library().create("x", None, false, 0).unwrap();
+    runner.library().save(&item).unwrap();
+    let model = || Request::Model { item: item.id.clone(), recipe: Recipe::default(), seed: 0 };
+    assert!(ready());
+    std::fs::remove_file(home.engines().join(graphics.files[0].key_file.unwrap())).unwrap();
+    assert!(!ready());
+    for request in [sentence("a box"), model()] {
+        let error = runner.submit(request).unwrap_err().to_string();
+        assert!(error.contains(graphics.name), "{error}");
+    }
 }
 
 /// Everything is there but the content is wrong, so no network is needed.
@@ -381,6 +421,49 @@ fn unpacking_keeps_programs_runnable() {
     assert!(core3d::files::unzip(&tool, folder.path()).unwrap_err().to_string().contains("cannot unpack"));
 }
 
+fn zip_of(path: &Path, files: &[(&str, &str)]) {
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+    for (name, content) in files {
+        zip.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+        std::io::Write::write_all(&mut zip, content.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap();
+}
+
+#[test]
+fn an_archive_joins_what_is_already_in_the_engine_folder() {
+    let folder = tempfile::tempdir().unwrap();
+    let (archive, engines) = (folder.path().join("a.zip"), folder.path().join("engines"));
+    zip_of(&archive, &[("key", "new"), ("library", "new")]);
+    // Left behind by a run that was cut off.
+    std::fs::create_dir_all(folder.path().join("engines.new")).unwrap();
+    std::fs::write(folder.path().join("engines.new/half"), "").unwrap();
+    std::fs::create_dir(&engines).unwrap();
+    std::fs::write(engines.join("other engine"), "kept").unwrap();
+    std::fs::write(engines.join("library"), "old").unwrap();
+
+    core3d::files::unzip_into(&archive, &engines, "key").unwrap();
+    let mut names: Vec<_> = std::fs::read_dir(&engines).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap()).collect();
+    names.sort();
+    assert_eq!(names, ["key", "library", "other engine"]);
+    assert_eq!(std::fs::read_to_string(engines.join("library")).unwrap(), "new");
+    assert!(!folder.path().join("engines.new").exists());
+}
+
+/// The key file tells that an engine is complete, so it may only appear after everything else.
+#[test]
+fn a_failed_unpacking_never_looks_complete() {
+    let folder = tempfile::tempdir().unwrap();
+    let (archive, engines) = (folder.path().join("a.zip"), folder.path().join("engines"));
+    zip_of(&archive, &[("a key", "1"), ("library", "1")]);
+    // A folder that is not empty cannot be replaced by a file, so moving the library fails.
+    std::fs::create_dir_all(engines.join("library/in the way")).unwrap();
+    assert!(core3d::files::unzip_into(&archive, &engines, "a key").is_err());
+    assert!(!engines.join("a key").exists());
+    zip_of(&archive, &[("library", "1")]);
+    assert!(core3d::files::unzip_into(&archive, &folder.path().join("fresh"), "a key").unwrap_err().to_string().contains("a key"));
+}
+
 /// Over 1 GB, so only the release build runs it. The engine cannot start without NVIDIA's driver, which
 /// the build machines lack, so there it only has to arrive whole and in the right place.
 #[test]
@@ -388,16 +471,15 @@ fn unpacking_keeps_programs_runnable() {
 fn the_downloaded_picture_engine_starts_here() {
     let folder = tempfile::tempdir().unwrap();
     let tools = Tools::in_release(folder.path(), Path::new("app"));
-    let engine = tools.picture.parent().unwrap();
-    std::fs::create_dir(engine).unwrap();
-    for file in packs().iter().flat_map(|p| &p.files).filter(|f| f.archive) {
+    for file in packs().iter().flat_map(|p| &p.files) {
+        let Some(key_file) = file.key_file else { continue };
         let archive = folder.path().join(file.path);
         let fetched = std::process::Command::new("curl").args(["-sSL", "--fail", "-o"]).arg(&archive).arg(&file.url).status();
         assert!(fetched.unwrap().success(), "{}", file.url);
         let bytes = std::fs::read(&archive).unwrap();
         assert_eq!(bytes.len() as u64, file.size);
         assert_eq!(format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(&bytes)), file.sha256);
-        core3d::files::unzip(&archive, engine).unwrap();
+        core3d::files::unzip_into(&archive, &tools.downloaded, key_file).unwrap();
         std::fs::remove_file(&archive).unwrap();
     }
     assert!(tools.picture.is_file());
@@ -420,6 +502,9 @@ fn a_release_finds_its_engine_beside_the_app() {
     let tools = Tools::in_release(home, programs);
     assert_eq!(tools.shape.parent(), Some(programs.join("engine-3d").as_path()));
     assert!(tools.picture.starts_with(home) && tools.cutout.starts_with(programs));
+    // Its own libraries come first: the picture engine has others with the same names.
+    assert_eq!(tools.libraries, [programs.join("engine-3d"), tools.downloaded.clone()]);
+    assert_eq!(tools.picture.parent(), Some(tools.downloaded.as_path()));
 }
 
 /// Lines copied from real logs.

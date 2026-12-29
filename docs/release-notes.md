@@ -9,4 +9,8 @@ signed, so Windows may warn you: choose "More info", then "Run anyway".
 You need an NVIDIA card (RTX 20 or newer) with about 14 GB of free graphics memory. On the first start the
 app downloads 29 GB of AI files. HEIC and AVIF pictures open on Windows only.
 
+**New in 0.1.1:** the download is much smaller. NVIDIA's libraries now come once with the AI files instead of twice.
+To update, unpack this version over the old one. If text to picture worked before, nothing has to be
+downloaded again.
+
 This is an early version, tested on one computer with an RTX 3090.

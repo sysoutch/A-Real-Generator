@@ -210,7 +210,7 @@ impl Runner {
 
     pub fn packs(&self) -> Vec<PackState> {
         let models = self.settings().models_folder;
-        catalogue::packs().iter().map(|p| catalogue::state(p, &models, &self.0.setup.tools.picture)).collect()
+        catalogue::packs().iter().map(|p| catalogue::state(p, &models, &self.0.setup.tools.downloaded)).collect()
     }
 
     pub fn missing_builds(&self) -> Vec<String> {
@@ -245,6 +245,7 @@ impl Runner {
         Ok(match request {
             Request::Picture { prompt, .. } => {
                 ensure!(!prompt.trim().is_empty(), "Describe what you want to make");
+                self.ensure_ready("graphics")?;
                 self.ensure_ready("picture")?;
                 ("picture", prompt.trim().to_string(), None, vec!["Making the picture".into()])
             }
@@ -252,6 +253,7 @@ impl Runner {
                 recipe.check()?;
                 let missing = self.missing_builds();
                 ensure!(missing.is_empty(), "The 3D engine is not built yet: {} missing", missing.join(", "));
+                self.ensure_ready("graphics")?;
                 self.ensure_ready("cutout")?;
                 self.ensure_ready("shape")?;
                 let item = self.library().get(item)?;

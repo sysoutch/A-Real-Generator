@@ -26,6 +26,8 @@ pub struct Tools {
     pub finish: PathBuf,
     /// Folders the 3D engine loads its libraries from.
     pub libraries: Vec<PathBuf>,
+    /// Where the app unpacks what it downloads: the picture engine, and the NVIDIA libraries of both engines.
+    pub downloaded: PathBuf,
 }
 
 impl Tools {
@@ -40,21 +42,25 @@ impl Tools {
         programs.join(RELEASE_ENGINE).is_dir()
     }
 
-    /// A release brings the 3D engine along. The picture engine is downloaded into `home`.
+    /// A release brings the 3D engine along, but not the NVIDIA libraries: they are most of its size, and the
+    /// picture engine needs the same ones. Both come into `home`. The 3D engine's own folder is searched
+    /// first, because the picture engine has other versions of libraries with the same names.
     pub fn in_release(home: &Path, programs: &Path) -> Self {
         let engine = programs.join(RELEASE_ENGINE);
-        Self::new(programs, &home.join("engine-pictures"), &engine, vec![engine.clone()])
+        let downloaded = home.join("engine-pictures");
+        Self::new(programs, &downloaded, &engine, vec![engine.clone(), downloaded.clone()])
     }
 
-    fn new(programs: &Path, picture: &Path, engine: &Path, libraries: Vec<PathBuf>) -> Self {
+    fn new(programs: &Path, downloaded: &Path, engine: &Path, libraries: Vec<PathBuf>) -> Self {
         let program = |folder: &Path, name: &str| folder.join(format!("{name}{EXE_SUFFIX}"));
         Self {
-            picture: program(picture, "sd-cli"),
+            picture: program(downloaded, "sd-cli"),
             cutout: program(programs, "cutout"),
             shape: program(engine, "t2_generate"),
             paint: program(engine, "t2_texture"),
             finish: program(programs, "mesh-finish"),
             libraries,
+            downloaded: downloaded.into(),
         }
     }
 
@@ -78,8 +84,7 @@ impl Tools {
 
     pub fn make_picture(&self, models: &Path, prompt: &str, exact: bool, seed: u32) -> Command {
         let models = models.join("image");
-        let own_folder = self.picture.parent().map(Path::to_path_buf);
-        let mut command = with_libraries(&self.picture, own_folder.as_slice());
+        let mut command = with_libraries(&self.picture, std::slice::from_ref(&self.downloaded));
         command
             .arg("--diffusion-model").arg(models.join("z_image_turbo-Q8_0.gguf"))
             .arg("--llm").arg(models.join("Qwen3-4B-Q8_0.gguf"))

@@ -53,7 +53,7 @@ app names the extensions to get from the Microsoft Store.
 
 Parts whose licence limits selling the results were left out. Used are TRELLIS.2 (MIT), DINOv3 (its own
 licence, which bars real weapons and military use), Z-Image-Turbo and Qwen3 (Apache 2.0), BiRefNet,
-stable-diffusion.cpp and trellis-ggml (MIT). This is not legal advice. Characters and brands that belong
+stable-diffusion.cpp and trellis-ggml (MIT), and NVIDIA's CUDA libraries (their own licence). This is not legal advice. Characters and brands that belong
 to someone else stay theirs, whatever tool makes the model.
 
 ## Licence
@@ -93,7 +93,7 @@ scripts/build-app.ps1
 ```
 
 Then start `target/release/a-real-generator`. `scripts/collect-engine.ps1` and `scripts/package.ps1` make
-the archive for a release. Pushing a tag such as `v0.1.0` builds both systems on GitHub and publishes them.
+the archive for a release. Pushing a tag such as `v0.1.1` builds both systems on GitHub and publishes them.
 
 ### Tests
 
@@ -106,6 +106,6 @@ cargo test
 `mesh-finish.exe` and the DLLs beside them from `target\release` to `target\quick`, then run
 `node app\tests\clicks.mjs <empty folder>` (uses it like a person), `tour.mjs` (screenshots of every page),
 `pictures.mjs` (every way to add a picture), `stop.mjs` (stopping the real engines), `download.mjs` (0.5 GB),
-`full.mjs` (the real engines, about 8 minutes) or `models.mjs` (a model from each picture you name).
+`first-start.mjs` (an unpacked release, 1.1 GB), `full.mjs` (the real engines, about 8 minutes) or `models.mjs` (a model from each picture you name).
 Most of them need sample models in `out\`, which are not part of the repository.
 `smoke-linux.sh` opens the packed Linux app and is part of the release build.

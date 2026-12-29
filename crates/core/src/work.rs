@@ -3,7 +3,7 @@
 use crate::catalogue::{self, Download};
 use crate::compare::compare;
 use crate::engines::{engine_progress, picture_progress, EngineRun};
-use crate::files::{ensure_space, now_ms, size_text};
+use crate::files::{ensure_space, now_ms, size_text, unzip_into};
 use crate::jobs::{Context_, Request};
 use crate::library::{Item, Model, Version};
 use crate::process::run;
@@ -11,7 +11,7 @@ use crate::settings::{Quality, Recipe};
 use anyhow::{bail, ensure, Context, Result};
 use sha2::{Digest, Sha256};
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering::Relaxed};
 use std::time::Duration;
@@ -240,28 +240,29 @@ fn uv_pieces(line: &str) -> Option<u32> {
 
 fn download(context: &Context_, id: &str) -> Result<()> {
     let models = &context.settings.models_folder;
-    let engine = &context.tools.picture;
+    let engines = &context.tools.downloaded;
     let pack = catalogue::packs().into_iter().find(|p| p.id == id).context("unknown download")?;
-    let state = catalogue::state(&pack, models, engine);
+    let state = catalogue::state(&pack, models, engines);
     ensure_space(models, state.missing + SPARE)?;
     let total = pack.files.iter().map(|f| f.size).sum::<u64>();
     let mut before = 0;
     for file in &pack.files {
-        if !catalogue::is_ready(file, models, engine) {
-            fetch(context, file, before, total)?;
+        if !catalogue::is_ready(file, models, engines) {
+            let fetched = fetch(context, file, before, total)?;
+            if let Some(key_file) = file.key_file {
+                context.report.detail("Unpacking".into());
+                unzip_into(&fetched, engines, key_file)?;
+                std::fs::remove_file(&fetched)?;
+            }
         }
         before += file.size;
-    }
-    let archives: Vec<&Download> = pack.files.iter().filter(|f| f.archive).collect();
-    if !archives.is_empty() && !engine.exists() {
-        unpack(context, &archives, engine)?;
     }
     context.report.done(1.0);
     Ok(())
 }
 
-/// Downloads one file, continuing where an earlier try stopped, and checks it before use.
-fn fetch(context: &Context_, file: &Download, before: u64, total: u64) -> Result<()> {
+/// Downloads one file, continuing where an earlier try stopped, and checks it before use. Returns where it is.
+fn fetch(context: &Context_, file: &Download, before: u64, total: u64) -> Result<PathBuf> {
     let models = &context.settings.models_folder;
     let part = catalogue::part_path(file, models);
     let folder = part.parent().context("no folder")?;
@@ -302,7 +303,8 @@ fn fetch(context: &Context_, file: &Download, before: u64, total: u64) -> Result
         bail!("A downloaded file was damaged and has been removed. Start the download again");
     }
     let finished = part.with_extension(""); // drops ".part"
-    std::fs::rename(&part, &finished).with_context(|| format!("cannot write {}", finished.display()))
+    std::fs::rename(&part, &finished).with_context(|| format!("cannot write {}", finished.display()))?;
+    Ok(finished)
 }
 
 fn checksum(context: &Context_, path: &Path) -> Result<String> {
@@ -317,24 +319,4 @@ fn checksum(context: &Context_, path: &Path) -> Result<String> {
         }
     }
     Ok(format!("{:x}", hasher.finalize()))
-}
-
-/// Unpacks into a new folder first, so the engine folder is either complete or not there.
-fn unpack(context: &Context_, archives: &[&Download], engine: &Path) -> Result<()> {
-    context.report.detail("Unpacking".into());
-    let target = engine.parent().context("no folder")?;
-    let fresh = target.with_extension("new");
-    if fresh.exists() {
-        std::fs::remove_dir_all(&fresh)?;
-    }
-    std::fs::create_dir_all(&fresh)?;
-    for archive in archives {
-        let zip = catalogue::part_path(archive, &context.settings.models_folder).with_extension("");
-        context.stop.check()?;
-        crate::files::unzip(&zip, &fresh)?;
-        std::fs::remove_file(&zip)?;
-    }
-    std::fs::rename(&fresh, target).with_context(|| format!("cannot write {}", target.display()))?;
-    ensure!(engine.exists(), "The picture engine is missing after unpacking");
-    Ok(())
 }

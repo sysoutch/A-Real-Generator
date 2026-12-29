@@ -10,6 +10,9 @@ import { Stage, type Light, type Surface } from '../viewer/stage';
 
 type Look = Surface | MapKind;
 const SURFACES: Look[] = ['textured', 'plain', 'wire'];
+/** The downloads each kind of work needs. */
+const PICTURE_PACKS = ['graphics', 'picture'];
+const MODEL_PACKS = ['graphics', 'cutout', 'shape'];
 /** Whole runs with four versions on the RTX 3090. */
 const TIMES: Record<Quality, string> = { fast: 'About 4 to 6 minutes', fine: 'Finer shapes, about 8 minutes' };
 
@@ -24,7 +27,7 @@ export function createView(): { element: HTMLElement; update: () => void } {
   });
   const exact = h('input', { type: 'checkbox' });
   const makePicture = button('Make picture', () => void submitPicture(), { icon: 'create', title: 'Ctrl+Enter' });
-  const pictureFiles = button('', () => fetchPacks('picture'), { icon: 'download' });
+  const pictureFiles = button('', () => fetchPacks(...PICTURE_PACKS), { icon: 'download' });
   const choosePicture = button('Choose a picture', () => void store.useNewPicture(api.choosePicture), { icon: 'picture' });
 
   const thumbnail = h('img', { alt: '' });
@@ -236,10 +239,11 @@ export function createView(): { element: HTMLElement; update: () => void } {
     const ready = (id: string) => !!store.pack(id)?.ready;
 
     makePicture.disabled = !prompt.value.trim();
-    makePicture.hidden = !ready('picture');
-    pictureFiles.hidden = ready('picture');
-    pictureFiles.lastElementChild!.textContent = `Download the picture files (${bytes(store.pack('picture')?.missing ?? 0)})`;
-    pictureFiles.disabled = store.get().jobs.some((j) => j.kind === 'download' && store.isActive(j) && j.title === store.pack('picture')?.name);
+    const missing = store.get().packs.filter((pack) => PICTURE_PACKS.includes(pack.id) && !pack.ready);
+    makePicture.hidden = missing.length > 0;
+    pictureFiles.hidden = missing.length === 0;
+    pictureFiles.lastElementChild!.textContent = `Download the picture files (${bytes(missing.reduce((sum, pack) => sum + pack.missing, 0))})`;
+    pictureFiles.disabled = missing.every((pack) => store.get().jobs.some((j) => j.kind === 'download' && store.isActive(j) && j.title === pack.name));
 
     source.classList.toggle('empty', !item);
     thumbnail.hidden = !item;
@@ -253,7 +257,7 @@ export function createView(): { element: HTMLElement; update: () => void } {
     versions.set(settings.recipe.versions);
     triangles.set(settings.recipe.triangles);
     texture.set(settings.recipe.texture);
-    makeModel.disabled = !item || !!job || !ready('cutout') || !ready('shape') || store.get().missing_builds.length > 0;
+    makeModel.disabled = !item || !!job || !MODEL_PACKS.every(ready) || store.get().missing_builds.length > 0;
     makeModel.lastElementChild!.textContent = job ? (job.state === 'waiting' ? 'Waiting for its turn' : 'Making the model') : item?.model ? 'Make another model' : 'Make 3D model';
     // One main action at a time: the next useful step.
     makeModel.classList.toggle('main', !!item && !item.model);

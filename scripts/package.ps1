@@ -25,6 +25,10 @@ if ($IsWindows) {
     cp -a "$Release/engine-3d" $folder
     if ($LASTEXITCODE) { throw 'copying the engine failed' }
 }
+# Most of the size, and the same files that the app downloads for making pictures anyway (catalogue.rs).
+$downloadedLater = Get-ChildItem "$folder/engine-3d" -File | Where-Object Name -Match '^(lib)?cublas'
+if (-not $downloadedLater) { throw 'the libraries that the app downloads itself were expected in engine-3d' }
+$downloadedLater | Remove-Item
 Copy-Item "$Root/docs/release-readme.txt" "$folder/README.txt"
 Copy-Item "$Root/LICENSE" "$folder/LICENSE.txt"
 Copy-Item "$Root/licences/*" "$folder/licences"

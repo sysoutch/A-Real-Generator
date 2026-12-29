@@ -10,7 +10,8 @@ pub struct Download {
     pub path: &'static str,
     pub size: u64,
     pub sha256: &'static str,
-    pub archive: bool,
+    /// Set for an archive with programs or libraries: the file in it that shows it is unpacked.
+    pub key_file: Option<&'static str>,
 }
 
 pub struct Pack {
@@ -46,11 +47,11 @@ const BIREFNET: &str = "onnx-community/BiRefNet-ONNX/resolve/534d3c82d3bb8b2f086
 const SD_CPP: &str = "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1338-f59e0ce";
 
 fn file(source: &str, name: &str, path: &'static str, size: u64, sha256: &'static str) -> Download {
-    Download { url: format!("https://huggingface.co/{source}/{name}"), path, size, sha256, archive: false }
+    Download { url: format!("https://huggingface.co/{source}/{name}"), path, size, sha256, key_file: None }
 }
 
-fn archive(name: &'static str, size: u64, sha256: &'static str) -> Download {
-    Download { url: format!("{SD_CPP}/{name}"), path: name, size, sha256, archive: true }
+fn archive(name: &'static str, key_file: &'static str, size: u64, sha256: &'static str) -> Download {
+    Download { url: format!("{SD_CPP}/{name}"), path: name, size, sha256, key_file: Some(key_file) }
 }
 
 pub fn packs() -> Vec<Pack> {
@@ -87,8 +88,8 @@ pub fn packs() -> Vec<Pack> {
             id: "picture",
             name: "Pictures from text",
             purpose: "Turns a sentence into a picture",
-            made_of: "Z-Image-Turbo, Qwen3, stable-diffusion.cpp",
-            licence: "Apache 2.0 and MIT",
+            made_of: if cfg!(windows) { "Z-Image-Turbo, Qwen3, stable-diffusion.cpp" } else { "Z-Image-Turbo, Qwen3" },
+            licence: if cfg!(windows) { "Apache 2.0 and MIT" } else { "Apache 2.0" },
             files: [
                 file(Z_IMAGE, "z_image_turbo-Q8_0.gguf", "image/z_image_turbo-Q8_0.gguf", 6577440704, "df1c5baa86d1398c979495a6072dbcee79444fdb884a2445582ba0769c44e9a1"),
                 file(QWEN, "Qwen3-4B-Q8_0.gguf", "image/Qwen3-4B-Q8_0.gguf", 4280404704, "8c2f07f26af9747e41988551106f149b03eb9b5cb6df636027b6bf6278473300"),
@@ -98,30 +99,46 @@ pub fn packs() -> Vec<Pack> {
             .chain(picture_engine())
             .collect(),
         },
+        Pack {
+            id: "graphics",
+            name: "Graphics card support",
+            purpose: "Lets the app use your NVIDIA card",
+            made_of: if cfg!(windows) { "NVIDIA CUDA" } else { "NVIDIA CUDA, stable-diffusion.cpp" },
+            licence: if cfg!(windows) { "NVIDIA CUDA licence" } else { "NVIDIA CUDA licence and MIT" },
+            files: vec![graphics_libraries()],
+        },
     ]
 }
 
-/// The program that makes pictures, from its release page. On Windows, NVIDIA's libraries come separately.
+// The 3D engine and the picture engine need the same big NVIDIA libraries, so they are fetched once and shared.
+// The picture engine's release page has them apart for Windows, but in one archive with the engine for Linux.
+
 #[cfg(windows)]
-fn picture_engine() -> Vec<Download> {
-    vec![
-        archive("sd-master-f59e0ce-bin-win-cuda12-x64.zip", 526348278, "31c878266680861fa26f1986e825eca6032633818f90a70a73f12608dad9e570"),
-        archive("cudart-sd-bin-win-cu12-x64.zip", 563452046, "fe20366827d357c00797eebb58244dddab7fd9a348d70090c3871004c320f38d"),
-    ]
+fn picture_engine() -> Option<Download> {
+    let sha256 = "31c878266680861fa26f1986e825eca6032633818f90a70a73f12608dad9e570";
+    Some(archive("sd-master-f59e0ce-bin-win-cuda12-x64.zip", "sd-cli.exe", 526348278, sha256))
+}
+
+#[cfg(windows)]
+fn graphics_libraries() -> Download {
+    let sha256 = "fe20366827d357c00797eebb58244dddab7fd9a348d70090c3871004c320f38d";
+    archive("cudart-sd-bin-win-cu12-x64.zip", "cublasLt64_12.dll", 563452046, sha256)
 }
 
 #[cfg(not(windows))]
-fn picture_engine() -> Vec<Download> {
-    vec![archive(
-        "sd-master-f59e0ce-bin-Linux-Ubuntu-24.04-x86_64-cuda12.zip",
-        1179212975,
-        "820db8bc223a38f1aff9b7a6778eba87bfaa0f2f824ab0674d1137acf6e6e67b",
-    )]
+fn picture_engine() -> Option<Download> {
+    None
+}
+
+#[cfg(not(windows))]
+fn graphics_libraries() -> Download {
+    let sha256 = "820db8bc223a38f1aff9b7a6778eba87bfaa0f2f824ab0674d1137acf6e6e67b";
+    archive("sd-master-f59e0ce-bin-Linux-Ubuntu-24.04-x86_64-cuda12.zip", "sd-cli", 1179212975, sha256)
 }
 
 /// Where a download is collected until it is complete and checked.
 pub fn part_path(download: &Download, models: &Path) -> PathBuf {
-    let name = if download.archive { format!("unpack/{}", download.path) } else { download.path.to_string() };
+    let name = if download.key_file.is_some() { format!("unpack/{}", download.path) } else { download.path.to_string() };
     models.join(name + ".part")
 }
 
@@ -129,20 +146,19 @@ fn have(path: &Path) -> u64 {
     path.metadata().map_or(0, |m| m.len())
 }
 
-/// Whether a file is in place. Checked by size; the checksum was verified when it was fetched.
-pub fn is_ready(download: &Download, models: &Path, picture_engine: &Path) -> bool {
-    if download.archive {
-        picture_engine.exists()
-    } else {
-        have(&models.join(download.path)) == download.size
+/// Whether a file is in place, or an archive unpacked into `engines`. Checked by size; the checksum was verified when it was fetched.
+pub fn is_ready(download: &Download, models: &Path, engines: &Path) -> bool {
+    match download.key_file {
+        Some(key_file) => engines.join(key_file).exists(),
+        None => have(&models.join(download.path)) == download.size,
     }
 }
 
-pub fn state(pack: &Pack, models: &Path, picture_engine: &Path) -> PackState {
+pub fn state(pack: &Pack, models: &Path, engines: &Path) -> PackState {
     let missing = pack
         .files
         .iter()
-        .filter(|f| !is_ready(f, models, picture_engine))
+        .filter(|f| !is_ready(f, models, engines))
         .map(|f| f.size.saturating_sub(have(&part_path(f, models))))
         .sum();
     PackState {
@@ -153,6 +169,6 @@ pub fn state(pack: &Pack, models: &Path, picture_engine: &Path) -> PackState {
         licence: pack.licence,
         size: pack.files.iter().map(|f| f.size).sum(),
         missing,
-        ready: pack.files.iter().all(|f| is_ready(f, models, picture_engine)),
+        ready: pack.files.iter().all(|f| is_ready(f, models, engines)),
     }
 }
