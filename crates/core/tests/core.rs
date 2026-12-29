@@ -381,6 +381,29 @@ fn unpacking_keeps_programs_runnable() {
     assert!(core3d::files::unzip(&tool, folder.path()).unwrap_err().to_string().contains("cannot unpack"));
 }
 
+/// Over 1 GB, so only the release build runs it.
+#[test]
+#[ignore]
+fn the_downloaded_picture_engine_starts_here() {
+    let folder = tempfile::tempdir().unwrap();
+    let tools = Tools::in_release(folder.path(), Path::new("app"));
+    let engine = tools.picture.parent().unwrap();
+    std::fs::create_dir(engine).unwrap();
+    for file in packs().iter().flat_map(|p| &p.files).filter(|f| f.archive) {
+        let archive = folder.path().join(file.path);
+        let fetched = std::process::Command::new("curl").args(["-sSL", "--fail", "-o"]).arg(&archive).arg(&file.url).status();
+        assert!(fetched.unwrap().success(), "{}", file.url);
+        let bytes = std::fs::read(&archive).unwrap();
+        assert_eq!(bytes.len() as u64, file.size);
+        assert_eq!(format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(&bytes)), file.sha256);
+        core3d::files::unzip(&archive, engine).unwrap();
+        std::fs::remove_file(&archive).unwrap();
+    }
+    let mut help = tools.make_picture(folder.path(), "", true, 1);
+    let answer = help.arg("--help").output().unwrap();
+    assert!(answer.status.success(), "{}", String::from_utf8_lossy(&answer.stderr));
+}
+
 #[test]
 fn a_release_finds_its_engine_beside_the_app() {
     let folder = tempfile::tempdir().unwrap();

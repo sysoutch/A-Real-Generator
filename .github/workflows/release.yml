@@ -80,6 +80,8 @@ jobs:
         run: |
           cargo test --release --locked
           if ($LASTEXITCODE) { exit 1 }
+          cargo test --release --locked -p core3d -- --ignored
+          if ($LASTEXITCODE) { exit 1 }
 
       - name: Pack
         run: scripts/package.ps1
