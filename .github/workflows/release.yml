@@ -11,9 +11,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: release-${{ github.ref }}
-
 env:
   # RTX 20 (translated by the driver on first use), 30, 40 and 50.
   CUDA_ARCH: 75-virtual;86-real;89-real;120a-real
@@ -80,7 +77,7 @@ jobs:
         run: |
           cargo test --release --locked
           if ($LASTEXITCODE) { exit 1 }
-          cargo test --release --locked -p core3d -- --ignored
+          cargo test --release --locked -p core3d -- --ignored --nocapture
           if ($LASTEXITCODE) { exit 1 }
 
       - name: Pack
