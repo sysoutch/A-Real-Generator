@@ -1,0 +1,122 @@
+# Builds the app and its 3D engine for Windows and Linux.
+#   Push a tag such as v0.1.0: also publishes both under Releases.
+#   Start it by hand: only builds; the archives are attached to the run.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+env:
+  # RTX 20 (translated by the driver on first use), 30, 40 and 50.
+  CUDA_ARCH: 75-virtual;86-real;89-real;120a-real
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, system: windows-2022 }
+          - { name: Linux, system: ubuntu-24.04 }
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The tag must match the app's version
+        if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $version = (Get-Content app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($env:TAG -ne "v$version") { throw "the tag is $env:TAG, but the app is version $version" }
+
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq ninja-build libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev xvfb xdotool imagemagick
+          if ($LASTEXITCODE) { exit 1 }
+
+      # The engine takes over an hour to build and rarely changes, so it is kept between runs.
+      - name: Look for a built 3D engine
+        id: engine
+        uses: actions/cache/restore@v6
+        with:
+          path: release/engine-3d
+          key: engine-${{ matrix.system }}-${{ env.CUDA_ARCH }}-${{ hashFiles('engines/patches/*', 'scripts/setup-engine.ps1', 'scripts/fetch-cuda.ps1', 'scripts/build-engine.ps1', 'scripts/collect-engine.ps1', 'scripts/copy-runtime.ps1') }}
+      - name: Build the 3D engine
+        if: steps.engine.outputs.cache-hit != 'true'
+        run: |
+          scripts/fetch-cuda.ps1
+          scripts/setup-engine.ps1
+          scripts/build-engine.ps1 -CudaArch $env:CUDA_ARCH -Portable
+          scripts/collect-engine.ps1
+      - name: Keep the 3D engine
+        if: steps.engine.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: release/engine-3d
+          key: ${{ steps.engine.outputs.cache-primary-key }}
+
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the app
+        run: scripts/build-app.ps1
+      - name: Test
+        run: |
+          cargo test --release --locked
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Pack
+        run: scripts/package.ps1
+      - name: Open the packed app
+        if: runner.os == 'Linux'
+        shell: bash
+        run: app/tests/smoke-linux.sh release/A-Real-Generator-*-linux-x64 smoke
+      - name: Keep the screenshots
+        if: runner.os == 'Linux' && !cancelled()
+        uses: actions/upload-artifact@v7
+        with: { name: linux-screenshots, path: smoke/*.png, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            release/*.zip
+            release/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  publish:
+    name: Publish
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { pattern: '{Windows,Linux}', path: files, merge-multiple: true }
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd files
+          sha256sum * > SHA256SUMS.txt
+          gh release create "$TAG" * --repo "$GITHUB_REPOSITORY" --verify-tag --title "A Real Generator ${TAG#v}" --notes-file ../docs/release-notes.md

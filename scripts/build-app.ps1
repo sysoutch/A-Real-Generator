@@ -12,7 +12,7 @@ Push-Location $root
 try {
     cargo build --release -p cutout -p finish
     if ($LASTEXITCODE) { throw 'the helper programs could not be built' }
-    cargo build --release -p a-real-3d-model-generator --features custom-protocol
+    cargo build --release -p a-real-generator --features custom-protocol
     if ($LASTEXITCODE) { throw 'the app could not be built' }
 } finally { Pop-Location }
-"Done: $root\target\release\a-real-3d-model-generator.exe"
+"Done: $root\target\release\a-real-generator.exe"

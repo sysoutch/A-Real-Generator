@@ -274,8 +274,8 @@ fn fetch(context: &Context_, file: &Download, before: u64, total: u64) -> Result
     };
     if have() < file.size {
         let log = models.join("download.log");
-        // curl comes with Windows. It prints nothing here, so the file itself shows the progress.
-        let mut curl = Command::new("curl.exe");
+        // curl comes with Windows and most Linux systems. It prints nothing here, so the file itself shows the progress.
+        let mut curl = Command::new("curl");
         curl.args(["-sSL", "--fail", "--retry", "5", "--retry-delay", "5", "-C", "-", "-o"]).arg(&part).arg(&file.url);
         std::thread::scope(|scope| {
             let (ended, wait) = std::sync::mpsc::channel::<()>();
@@ -330,9 +330,8 @@ fn unpack(context: &Context_, archives: &[&Download], engine: &Path) -> Result<(
     std::fs::create_dir_all(&fresh)?;
     for archive in archives {
         let zip = catalogue::part_path(archive, &context.settings.models_folder).with_extension("");
-        let mut tar = Command::new("tar.exe"); // Windows' own, which reads zip files
-        tar.arg("-xf").arg(&zip).arg("-C").arg(&fresh);
-        run(&mut tar, "Unpacking", &fresh.join("unpack.log"), context.stop, |_| {})?;
+        context.stop.check()?;
+        crate::files::unzip(&zip, &fresh)?;
         std::fs::remove_file(&zip)?;
     }
     std::fs::rename(&fresh, target).with_context(|| format!("cannot write {}", target.display()))?;

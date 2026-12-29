@@ -89,19 +89,35 @@ pub fn packs() -> Vec<Pack> {
             purpose: "Turns a sentence into a picture",
             made_of: "Z-Image-Turbo, Qwen3, stable-diffusion.cpp",
             licence: "Apache 2.0 and MIT",
-            files: vec![
+            files: [
                 file(Z_IMAGE, "z_image_turbo-Q8_0.gguf", "image/z_image_turbo-Q8_0.gguf", 6577440704, "df1c5baa86d1398c979495a6072dbcee79444fdb884a2445582ba0769c44e9a1"),
                 file(QWEN, "Qwen3-4B-Q8_0.gguf", "image/Qwen3-4B-Q8_0.gguf", 4280404704, "8c2f07f26af9747e41988551106f149b03eb9b5cb6df636027b6bf6278473300"),
                 file(Z_IMAGE_VAE, "ae.safetensors", "image/ae.safetensors", 335304388, "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38"),
-                archive("sd-master-f59e0ce-bin-win-cuda12-x64.zip", SD_SIZES[0], "31c878266680861fa26f1986e825eca6032633818f90a70a73f12608dad9e570"),
-                archive("cudart-sd-bin-win-cu12-x64.zip", SD_SIZES[1], "fe20366827d357c00797eebb58244dddab7fd9a348d70090c3871004c320f38d"),
-            ],
+            ]
+            .into_iter()
+            .chain(picture_engine())
+            .collect(),
         },
     ]
 }
 
-/// Sizes of the two engine archives, from the release page.
-const SD_SIZES: [u64; 2] = [526348278, 563452046];
+/// The program that makes pictures, from its release page. On Windows, NVIDIA's libraries come separately.
+#[cfg(windows)]
+fn picture_engine() -> Vec<Download> {
+    vec![
+        archive("sd-master-f59e0ce-bin-win-cuda12-x64.zip", 526348278, "31c878266680861fa26f1986e825eca6032633818f90a70a73f12608dad9e570"),
+        archive("cudart-sd-bin-win-cu12-x64.zip", 563452046, "fe20366827d357c00797eebb58244dddab7fd9a348d70090c3871004c320f38d"),
+    ]
+}
+
+#[cfg(not(windows))]
+fn picture_engine() -> Vec<Download> {
+    vec![archive(
+        "sd-master-f59e0ce-bin-Linux-Ubuntu-24.04-x86_64-cuda12.zip",
+        1179212975,
+        "820db8bc223a38f1aff9b7a6778eba87bfaa0f2f824ab0674d1137acf6e6e67b",
+    )]
+}
 
 /// Where a download is collected until it is complete and checked.
 pub fn part_path(download: &Download, models: &Path) -> PathBuf {

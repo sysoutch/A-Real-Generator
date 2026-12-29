@@ -104,10 +104,23 @@ fn sample(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/pictures").join(name)
 }
 
-/// Windows reads these: HEIC is what iPhones save, AVIF is common on websites.
+/// Formats that only Windows reads: HEIC is what iPhones save, AVIF is common on websites.
+fn opens_here(name: &str) -> bool {
+    cfg!(windows) || !(name.ends_with("heic") || name.ends_with("avif"))
+}
+
+#[cfg(not(windows))]
+#[test]
+fn says_what_to_do_with_formats_only_windows_reads() {
+    for name in ["iphone.heic", "halves.avif"] {
+        let error = format!("{:#}", open(&sample(name)).unwrap_err());
+        assert!(error.contains("save it as JPG or PNG"), "{error}");
+    }
+}
+
 #[test]
 fn opens_phone_and_web_formats() {
-    for name in ["halves.heic", "halves.avif", "halves.gif"] {
+    for name in ["halves.heic", "halves.avif", "halves.gif"].into_iter().filter(|n| opens_here(n)) {
         let picture = open(&sample(name)).unwrap_or_else(|e| panic!("{name}: {e:#}")).to_rgba8();
         assert_eq!(picture.dimensions(), (96, 64), "{name}");
         let (left, right) = (picture.get_pixel(10, 32), picture.get_pixel(86, 32));
@@ -116,8 +129,8 @@ fn opens_phone_and_web_formats() {
 }
 
 #[test]
-fn sideways_pictures_windows_reads_are_turned_upright_once() {
-    for name in ["sideways.heic", "iphone.heic", "sideways.tif"] {
+fn sideways_pictures_in_other_formats_are_turned_upright_once() {
+    for name in ["sideways.heic", "iphone.heic", "sideways.tif"].into_iter().filter(|n| opens_here(n)) {
         let picture = open(&sample(name)).unwrap_or_else(|e| panic!("{name}: {e:#}")).to_rgba8();
         assert_eq!(picture.dimensions(), (64, 96), "{name}");
         assert!(picture.get_pixel(32, 10)[0] > 150, "{name}: red belongs on top");

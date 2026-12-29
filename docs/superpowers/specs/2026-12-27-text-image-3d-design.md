@@ -1,4 +1,4 @@
-# A Real 3D Model Generator: design
+# A Real Generator: design
 
 Date: 2026-12-27. Status: approved and built. The name is the folder name and can change.
 
@@ -9,7 +9,7 @@ A local Windows app, in the spirit of Hunyuan3D inside ComfyUI, but without Comf
 1. Text to image.
 2. Image to 3D model with a UV map and textures (PBR).
 
-Rainer wants to be able to sell the models it makes, anywhere. That rules parts in or out (see Licences).
+The owner wants to be able to sell the models it makes, anywhere. That rules parts in or out (see Licences).
 
 ## What "good enough" means (proposed, to confirm)
 
@@ -39,13 +39,13 @@ Rigging, animation, retopology tools, multi-view input, training, macOS, Linux, 
 - Models that only have colours on their points, with no texture.
 - A UV map made of thousands of loose single triangles that nobody can edit.
 - Any part whose licence restricts selling the output.
-- A setup that needs Rainer to install Python environments.
+- A setup that needs the owner to install Python environments.
 
 ## Approaches considered
 
 | Approach | Trade-off |
 |---|---|
-| **Rust app + C++ engines** (picked by Rainer) | One small app, no Python. The 3D engine is young and needs Windows work. |
+| **Rust app + C++ engines** (picked by the owner) | One small app, no Python. The 3D engine is young and needs Windows work. |
 | All C++ | No bridge between languages, but the interface is much more work. |
 | Python without ComfyUI | Official models, including Hunyuan3D, but a large and fragile install. Also the fallback if the C++ engine cannot be made to work. |
 
@@ -144,7 +144,7 @@ C: has 50 GB free and D: 28 GB, so this fits on C: but not with much to spare. T
 ## Build order
 
 1. **Prove the 3D engine.** Build it on Windows with CUDA 12.6, turn one picture into a GLB, check UVs and textures in Blender. Record time and graphics memory.
-   **Stop here and report to Rainer** if this cannot be made to work, or the textures or UVs are not good enough. The fallback is the Python approach.
+   **Stop here and report to the owner** if this cannot be made to work, or the textures or UVs are not good enough. The fallback is the Python approach.
    How far to go in step 1 (designer's call): Windows build fixes and small patches of our own are fine. Writing a new CUDA kernel or a new unwrapper is not part of it. Upgrading CUDA is asked about first. If there is still no textured GLB after about a working day of effort, stop and report.
 2. Image engine and cutout from the command line.
 3. Rust core: jobs, settings, downloads.

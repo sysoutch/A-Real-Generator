@@ -1,0 +1,33 @@
+{
+  "id": "1-1",
+  "name": "Small green dragon",
+  "created": 1798377965873,
+  "prompt": "A small friendly green dragon with orange wings",
+  "exact": false,
+  "seed": 7,
+  "model": {
+    "recipe": {
+      "quality": "fast",
+      "versions": 1,
+      "triangles": 4000,
+      "texture": 1024
+    },
+    "versions": [
+      {
+        "glb": "0.glb",
+        "preview": "0.png",
+        "seed": 7,
+        "off": 10.58
+      }
+    ],
+    "chosen": 0,
+    "closest": 0,
+    "triangles": 4000,
+    "uv_pieces": null,
+    "view": [
+      330.0,
+      3.0
+    ],
+    "seconds": 60
+  }
+}

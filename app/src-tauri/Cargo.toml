@@ -1,5 +1,5 @@
 [package]
-name = "a-real-3d-model-generator"
+name = "a-real-generator"
 description = "Turns a sentence or a picture into a 3D model"
 version = "0.1.0"
 edition = "2021"

@@ -85,8 +85,10 @@ impl Home {
 /// Takes no real disk space.
 fn make_sparse(path: &Path, size: u64) {
     std::fs::File::create(path).unwrap();
-    let done = std::process::Command::new("fsutil").args(["sparse", "setflag"]).arg(path).output().unwrap();
-    assert!(done.status.success());
+    if cfg!(windows) {
+        let done = std::process::Command::new("fsutil").args(["sparse", "setflag"]).arg(path).output().unwrap();
+        assert!(done.status.success());
+    }
     std::fs::OpenOptions::new().write(true).open(path).unwrap().set_len(size).unwrap();
 }
 
@@ -342,13 +344,49 @@ fn engines_end_when_the_app_is_killed() {
     app.wait().unwrap();
     std::thread::sleep(Duration::from_millis(500));
     let ended = !is_running(pid);
-    let _ = std::process::Command::new("taskkill").args(["/F", "/PID", &pid.to_string()]).output();
+    let (program, force): (_, &[&str]) = if cfg!(windows) { ("taskkill", &["/F", "/PID"]) } else { ("kill", &["-9"]) };
+    let _ = std::process::Command::new(program).args(force).arg(pid.to_string()).output();
     assert!(ended, "the engine outlived the app");
 }
 
+#[cfg(not(windows))]
+fn is_running(pid: u32) -> bool {
+    // A program that has ended may stay listed, without its command line, until someone asks how it ended.
+    std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|line| !line.is_empty())
+}
+
+#[cfg(windows)]
 fn is_running(pid: u32) -> bool {
     let list = std::process::Command::new("tasklist").args(["/FI", &format!("PID eq {pid}")]).output().unwrap();
     String::from_utf8_lossy(&list.stdout).contains("fake-engine")
+}
+
+#[test]
+fn unpacking_keeps_programs_runnable() {
+    let folder = tempfile::tempdir().unwrap();
+    let archive = folder.path().join("engine.zip");
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
+    zip.start_file("lib/tool", zip::write::SimpleFileOptions::default().unix_permissions(0o755)).unwrap();
+    std::io::Write::write_all(&mut zip, b"program").unwrap();
+    #[cfg(unix)]
+    zip.add_symlink("lib/link", "tool", zip::write::SimpleFileOptions::default()).unwrap();
+    zip.finish().unwrap();
+    core3d::files::unzip(&archive, &folder.path().join("ä")).unwrap();
+    let tool = folder.path().join("ä/lib/tool");
+    assert_eq!(std::fs::read(&tool).unwrap(), b"program");
+    #[cfg(unix)]
+    assert_eq!(std::fs::read(tool.with_file_name("link")).unwrap(), b"program", "the engine finds its libraries through links");
+    #[cfg(unix)]
+    assert_eq!(std::os::unix::fs::PermissionsExt::mode(&tool.metadata().unwrap().permissions()) & 0o111, 0o111);
+    assert!(core3d::files::unzip(&tool, folder.path()).unwrap_err().to_string().contains("cannot unpack"));
+}
+
+#[test]
+fn a_release_finds_its_engine_beside_the_app() {
+    let (home, programs) = (Path::new("home"), Path::new("app"));
+    let tools = Tools::in_release(home, programs);
+    assert_eq!(tools.shape.parent(), Some(programs.join("engine-3d").as_path()));
+    assert!(tools.picture.starts_with(home) && tools.cutout.starts_with(programs));
 }
 
 /// Lines copied from real logs.

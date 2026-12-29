@@ -1,4 +1,4 @@
-# A Real 3D Model Generator: Implementation Plan
+# A Real Generator: Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans. Steps use checkbox syntax.
 

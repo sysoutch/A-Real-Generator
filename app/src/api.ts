@@ -50,7 +50,8 @@ export const api = {
 };
 
 export function fileUrl(settings: Settings, item: Item, file: string): string {
-  return convertFileSrc(`${settings.library_folder}\\${item.id}\\${file}`);
+  const slash = settings.library_folder.startsWith('/') ? '/' : '\\';
+  return convertFileSrc([settings.library_folder, item.id, file].join(slash));
 }
 
 /** The picture that stands for an item: its chosen model, or what it was made from. */

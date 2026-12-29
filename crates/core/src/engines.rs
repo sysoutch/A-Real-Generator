@@ -1,6 +1,7 @@
 //! Where the engine programs are, how they are called, and how their progress is read.
 
 use crate::settings::Recipe;
+use std::env::consts::EXE_SUFFIX;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -10,6 +11,11 @@ const GUIDANCE: &str = "1.0"; // and for no extra guidance
 /// Keeps the object whole and alone, which is what turns into a good model.
 const FOR_MODELS: &str = "A single object, fully in view and centered, seen slightly from above at a three-quarter angle. \
     Plain light grey studio background, soft even lighting, no strong shadows, sharp focus, no text.";
+
+/// Where the system looks for the libraries of a program.
+const LIBRARY_VARIABLE: &str = if cfg!(windows) { "PATH" } else { "LD_LIBRARY_PATH" };
+/// Beside the app in a release. In the project folder it is in `vendor/` instead, where it was built.
+const RELEASE_ENGINE: &str = "engine-3d";
 
 #[derive(Clone, Debug)]
 pub struct Tools {
@@ -26,13 +32,25 @@ impl Tools {
     /// `root` is the project folder, `programs` the one with our own built programs.
     pub fn in_project(root: &Path, programs: &Path) -> Self {
         let engine = root.join("vendor/trellis-ggml/build");
+        let libraries = vec![engine.clone(), engine.join("bin")];
+        Self::new(programs, &root.join("vendor/sd-cpp"), &engine.join("examples"), libraries)
+    }
+
+    /// A release brings the 3D engine along. The picture engine is downloaded into `home`.
+    pub fn in_release(home: &Path, programs: &Path) -> Self {
+        let engine = programs.join(RELEASE_ENGINE);
+        Self::new(programs, &home.join("engine-pictures"), &engine, vec![engine.clone()])
+    }
+
+    fn new(programs: &Path, picture: &Path, engine: &Path, libraries: Vec<PathBuf>) -> Self {
+        let program = |folder: &Path, name: &str| folder.join(format!("{name}{EXE_SUFFIX}"));
         Self {
-            picture: root.join("vendor/sd-cpp/sd-cli.exe"),
-            cutout: programs.join("cutout.exe"),
-            shape: engine.join("examples/t2_generate.exe"),
-            paint: engine.join("examples/t2_texture.exe"),
-            finish: programs.join("mesh-finish.exe"),
-            libraries: vec![engine.clone(), engine.join("bin")],
+            picture: program(picture, "sd-cli"),
+            cutout: program(programs, "cutout"),
+            shape: program(engine, "t2_generate"),
+            paint: program(engine, "t2_texture"),
+            finish: program(programs, "mesh-finish"),
+            libraries,
         }
     }
 
@@ -46,12 +64,7 @@ impl Tools {
     }
 
     fn engine(&self, program: &Path, models: &Path) -> Command {
-        let mut command = Command::new(program);
-        let inherited = std::env::var_os("PATH").unwrap_or_default();
-        let folders = self.libraries.iter().cloned().chain(std::env::split_paths(&inherited));
-        if let Ok(path) = std::env::join_paths(folders) {
-            command.env("PATH", path);
-        }
+        let mut command = with_libraries(program, &self.libraries);
         command.arg("--models-dir").arg(models.join("trellis"));
         command
     }
@@ -61,7 +74,8 @@ impl Tools {
 
     pub fn make_picture(&self, models: &Path, prompt: &str, exact: bool, seed: u32) -> Command {
         let models = models.join("image");
-        let mut command = Command::new(&self.picture);
+        let own_folder = self.picture.parent().map(Path::to_path_buf);
+        let mut command = with_libraries(&self.picture, own_folder.as_slice());
         command
             .arg("--diffusion-model").arg(models.join("z_image_turbo-Q8_0.gguf"))
             .arg("--llm").arg(models.join("Qwen3-4B-Q8_0.gguf"))
@@ -104,6 +118,16 @@ impl Tools {
             .args(["--triangles", &recipe.triangles.to_string(), "--texture", &recipe.texture.to_string()]);
         command
     }
+}
+
+fn with_libraries(program: &Path, folders: &[PathBuf]) -> Command {
+    let mut command = Command::new(program);
+    let inherited = std::env::var_os(LIBRARY_VARIABLE);
+    let inherited = inherited.iter().flat_map(std::env::split_paths);
+    if let Ok(all) = std::env::join_paths(folders.iter().cloned().chain(inherited)) {
+        command.env(LIBRARY_VARIABLE, all);
+    }
+    command
 }
 
 fn full_prompt(prompt: &str, exact: bool) -> String {

@@ -74,7 +74,7 @@ pub fn write(model: &Unwrapped, textures: &Textures) -> Result<Vec<u8>> {
 
     let vertices = positions.len();
     let document = json!({
-        "asset": { "version": "2.0", "generator": "a-real-3d-model-generator" },
+        "asset": { "version": "2.0", "generator": "a-real-generator" },
         "scene": 0,
         "scenes": [{ "nodes": [0] }],
         "nodes": [{ "mesh": 0 }],

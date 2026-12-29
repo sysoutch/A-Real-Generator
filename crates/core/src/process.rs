@@ -5,21 +5,12 @@ use std::collections::VecDeque;
 use std::fmt;
 use std::fs::File;
 use std::io::{Read, Write};
-use std::os::windows::{io::AsRawHandle, process::CommandExt};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{channel, RecvTimeoutError};
-use std::sync::OnceLock;
 use std::time::Duration;
-use windows_sys::Win32::Foundation::HANDLE;
-use windows_sys::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-};
 
-/// Keeps a console window from flashing up.
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// How often a silent engine is checked for having been cancelled.
 const CANCEL_CHECK: Duration = Duration::from_millis(100);
 /// Lines of the log shown when an engine fails.
@@ -65,9 +56,20 @@ impl Stop {
     }
 }
 
-/// Ties the engines to the app: Windows ends them when the app ends, even if it crashes. Without
-/// this, an engine left behind would go on filling the graphics card.
-fn end_with_the_app(child: &Child) {
+/// Starts an engine tied to the app: the system ends it when the app ends, even if the app crashes.
+/// Without this, an engine left behind would go on filling the graphics card.
+#[cfg(windows)]
+fn spawn_tied(command: &mut Command) -> std::io::Result<Child> {
+    use std::os::windows::{io::AsRawHandle, process::CommandExt};
+    use std::sync::OnceLock;
+    use windows_sys::Win32::Foundation::HANDLE;
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+    /// Keeps a console window from flashing up.
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
     static GROUP: OnceLock<usize> = OnceLock::new();
     let group = *GROUP.get_or_init(|| unsafe {
         let group = CreateJobObjectW(std::ptr::null(), std::ptr::null());
@@ -77,8 +79,31 @@ fn end_with_the_app(child: &Child) {
         SetInformationJobObject(group, JobObjectExtendedLimitInformation, (&raw const limits).cast(), size);
         group as usize // never closed: Windows does that when the app ends
     });
+    let child = command.creation_flags(CREATE_NO_WINDOW).spawn()?;
     // Should it fail, the engine still works and is still stopped on a normal exit.
     unsafe { AssignProcessToJobObject(group as HANDLE, child.as_raw_handle()) };
+    Ok(child)
+}
+
+/// Linux ties it to the thread that starts it. `run` stays on that thread until the engine has ended.
+#[cfg(target_os = "linux")]
+fn spawn_tied(command: &mut Command) -> std::io::Result<Child> {
+    use std::os::unix::process::CommandExt;
+    let app = std::process::id();
+    // Only calls that are allowed between fork and exec.
+    unsafe {
+        command.pre_exec(move || {
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            // The app may have ended just before the line above.
+            if libc::getppid() as u32 != app {
+                return Err(std::io::ErrorKind::Interrupted.into());
+            }
+            Ok(())
+        });
+    }
+    command.spawn()
 }
 
 /// Stops the program when dropped, so no path out of here leaves it running.
@@ -96,15 +121,9 @@ pub fn run(command: &mut Command, what: &str, log: &Path, stop: &Stop, mut on_li
     stop.check()?;
     let mut log = File::create(log).with_context(|| format!("cannot write {}", log.display()))?;
     let mut child = Running(
-        command
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
+        spawn_tied(command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()))
             .with_context(|| format!("cannot start {}", command.get_program().to_string_lossy()))?,
     );
-    end_with_the_app(&child.0);
     let (send, lines) = channel();
     let output = child.0.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>);
     let errors = child.0.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>);

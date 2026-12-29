@@ -17,12 +17,16 @@ use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
 use tauri_plugin_opener::OpenerExt;
 
 /// Tests set this to keep their gallery and settings away from the real ones.
-const HOME_VARIABLE: &str = "MODEL_GENERATOR_HOME";
+const HOME_VARIABLE: &str = "REAL_GENERATOR_HOME";
 /// Marks the project folder, where the engines are.
 const PROJECT_MARK: &str = "scripts/setup-engine.ps1";
 /// How long closing waits for an engine to stop.
 const STOP_TIME: Duration = Duration::from_secs(5);
-const PICTURE_ENDINGS: &[&str] = &["png", "jpg", "jpeg", "webp", "bmp", "heic", "heif", "avif", "tif", "tiff", "gif"];
+const PICTURE_ENDINGS: &[&str] = if cfg!(windows) {
+    &["png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff", "gif", "heic", "heif", "avif"]
+} else {
+    &["png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff", "gif"]
+};
 /// Carries the name of a pasted picture, percent-encoded because headers are plain ASCII.
 const NAME_HEADER: &str = "picture-name";
 
@@ -181,11 +185,30 @@ fn allow_library(app: &AppHandle, runner: &Runner) -> Result<()> {
     Ok(app.asset_protocol_scope().allow_directory(folder, true)?)
 }
 
-fn project_folder(programs: &Path) -> PathBuf {
-    programs.ancestors().find(|f| f.join(PROJECT_MARK).exists()).unwrap_or(programs).to_path_buf()
+/// Where the app was built, or nothing when it runs from a release.
+fn project_folder(programs: &Path) -> Option<&Path> {
+    programs.ancestors().find(|f| f.join(PROJECT_MARK).exists())
+}
+
+/// A release keeps everything beside the app, so it is easy to find, move and delete. Where that
+/// folder is read-only, the user's own app folder has to do.
+fn release_home(app: &tauri::App, programs: &Path) -> Result<PathBuf> {
+    let probe = programs.join(format!(".write-test-{}", std::process::id()));
+    if std::fs::write(&probe, []).is_ok() {
+        std::fs::remove_file(probe)?;
+        return Ok(programs.to_path_buf());
+    }
+    let folder = app.path().app_local_data_dir()?;
+    std::fs::create_dir_all(&folder)?;
+    Ok(folder)
 }
 
 fn main() {
+    // On NVIDIA cards, WebKit's fast path to the screen often leaves the window empty.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {
@@ -198,9 +221,17 @@ fn main() {
         .setup(|app| {
             let programs = std::env::current_exe()?.parent().map(Path::to_path_buf).unwrap_or_default();
             let project = project_folder(&programs);
-            let home = std::env::var_os(HOME_VARIABLE).map_or_else(|| project.clone(), PathBuf::from);
+            let home = match (std::env::var_os(HOME_VARIABLE), project) {
+                (Some(folder), _) => folder.into(),
+                (None, Some(project)) => project.to_path_buf(),
+                (None, None) => release_home(app, &programs)?,
+            };
+            let tools = match project {
+                Some(project) => Tools::in_project(project, &programs),
+                None => Tools::in_release(&home, &programs),
+            };
             let handle = app.handle().clone();
-            let setup = Setup { home, tools: Tools::in_project(&project, &programs) };
+            let setup = Setup { home, tools };
             let runner = Runner::start(setup, move |jobs| {
                 let _ = handle.emit("jobs", jobs);
             });

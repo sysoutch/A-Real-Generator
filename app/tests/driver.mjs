@@ -10,7 +10,7 @@ import { chromium } from 'playwright-core';
 
 export const project = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 /** `quick` rebuilds in seconds; the last check before a commit uses `release`. */
-const PROGRAM = join(project, 'target', process.env.PROFILE ?? 'quick', 'a-real-3d-model-generator.exe');
+const PROGRAM = join(project, 'target', process.env.PROFILE ?? 'quick', 'a-real-generator.exe');
 const START_TIME = 20_000;
 
 /** `models`: the real files by default, or an empty folder to see the app as on the first start. */
@@ -23,7 +23,7 @@ export async function openApp(home, { port = 9333, models = join(project, 'model
   const app = spawn(PROGRAM, [], {
     env: {
       ...process.env,
-      MODEL_GENERATOR_HOME: home,
+      REAL_GENERATOR_HOME: home,
       WEBVIEW2_USER_DATA_FOLDER: join(home, 'webview'),
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
     },

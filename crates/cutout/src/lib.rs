@@ -40,12 +40,25 @@ pub fn open(path: &Path) -> Result<DynamicImage> {
         Ok(decoder) => decoder,
         #[cfg(windows)]
         Err(ImageError::Unsupported(_)) => return system::open(path).with_context(name),
+        #[cfg(not(windows))]
+        Err(ImageError::Unsupported(_)) => return Err(unknown_format(path)).with_context(name),
         Err(error) => return Err(error).with_context(name),
     };
     let orientation = decoder.orientation().with_context(name)?;
     let mut picture = DynamicImage::from_decoder(decoder).with_context(name)?;
     picture.apply_orientation(orientation);
     Ok(picture)
+}
+
+/// HEIC and AVIF files name their kind after a fixed mark. Reading them needs libraries that not every Linux has.
+#[cfg(not(windows))]
+fn unknown_format(path: &Path) -> anyhow::Error {
+    let mut start = [0; 8];
+    let read = std::fs::File::open(path).and_then(|mut file| std::io::Read::read_exact(&mut file, &mut start));
+    if read.is_ok() && &start[4..] == b"ftyp" {
+        return anyhow::anyhow!("HEIC and AVIF pictures only open on Windows; save it as JPG or PNG first");
+    }
+    anyhow::anyhow!("this is not a picture, or its format is unknown")
 }
 
 /// Shrinks a big picture to what the 3D engine can use. Small ones stay as they are.

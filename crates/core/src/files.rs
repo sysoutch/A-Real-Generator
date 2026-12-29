@@ -35,3 +35,9 @@ pub fn size_text(bytes: u64) -> String {
         _ => format!("{:.1} GB", bytes as f64 / 1e9),
     }
 }
+
+/// Unpacks a zip file. Also restores which files are programs, which Linux needs.
+pub fn unzip(archive: &Path, folder: &Path) -> Result<()> {
+    let name = || format!("cannot unpack {}", archive.display());
+    zip::ZipArchive::new(std::fs::File::open(archive).with_context(name)?).and_then(|mut z| z.extract(folder)).with_context(name)
+}

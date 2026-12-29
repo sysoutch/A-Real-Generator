@@ -1,0 +1,2 @@
+DirectML.dll (Windows only) belongs to Microsoft and comes with ONNX Runtime.
+Its terms: https://www.nuget.org/packages/Microsoft.AI.DirectML/ (Microsoft Software License Terms)
