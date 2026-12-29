@@ -26,6 +26,7 @@ if ($IsWindows) {
     if ($LASTEXITCODE) { throw 'copying the engine failed' }
 }
 Copy-Item "$Root/docs/release-readme.txt" "$folder/README.txt"
+Copy-Item "$Root/LICENSE" "$folder/LICENSE.txt"
 Copy-Item "$Root/licences/*" "$folder/licences"
 & "$PSScriptRoot/collect-licences.ps1" "$folder/licences"
 

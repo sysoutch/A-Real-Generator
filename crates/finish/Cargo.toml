@@ -3,6 +3,7 @@ name = "finish"
 description = "Turns the engine's raw mesh into a game-ready GLB: clean surface, UV map, textures"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
 
 [lib]
 name = "finish"

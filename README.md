@@ -55,6 +55,11 @@ licence, which bars real weapons and military use), Z-Image-Turbo and Qwen3 (Apa
 stable-diffusion.cpp and trellis-ggml (MIT). This is not legal advice. Characters and brands that belong
 to someone else stay theirs, whatever tool makes the model.
 
+## Licence
+
+The code of this project is under the [MIT licence](LICENSE). The AI files and engines it uses have their own,
+listed above and in the `licences` folders of a release.
+
 ## Known limits
 
 Glass does not become see-through, and the side the picture does not show is made up. More in

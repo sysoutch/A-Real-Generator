@@ -3,6 +3,7 @@ name = "cutout"
 description = "Cuts the object out of any picture, ready for the 3D engine"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
 
 [features]
 default = ["model"]

@@ -3,6 +3,7 @@ name = "core3d"
 description = "Everything the app does behind its window: settings, downloads, jobs and the gallery"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
 
 [[bin]]
 name = "fake-engine"
